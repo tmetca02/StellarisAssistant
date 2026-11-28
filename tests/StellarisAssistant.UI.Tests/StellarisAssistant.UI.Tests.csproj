@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Common settings and test packages come from tests/Directory.Build.props. -->
+
+  <ItemGroup>
+    <PackageReference Include="bunit" Version="2.15.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\StellarisAssistant.UI\StellarisAssistant.UI.csproj" />
+  </ItemGroup>
+
+</Project>

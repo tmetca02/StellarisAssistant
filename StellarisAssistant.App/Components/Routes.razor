@@ -1,0 +1,8 @@
+@* Root component. Pages from StellarisAssistant.UI can be added through AdditionalAssemblies
+   once they move there, so the tablet page can share them. *@
+<Router AppAssembly="@typeof(Routes).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+</Router>

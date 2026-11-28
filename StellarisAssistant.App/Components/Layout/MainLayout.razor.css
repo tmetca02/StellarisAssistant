@@ -1,0 +1,10 @@
+.shell { min-height: 100vh; display: flex; flex-direction: column; }
+.topbar { display: flex; gap: 16px; align-items: center; padding: 12px 20px; border-bottom: 1px solid #24304A; background: #0D1324; }
+.brand { font-weight: 700; font-size: 17px; }
+.status { color: #9AA6BF; }
+.body { display: flex; flex: 1 1 auto; }
+.rail { flex: 0 0 220px; display: flex; flex-direction: column; gap: 4px; padding: 16px 12px; border-right: 1px solid #24304A; background: #0D1324; }
+.content { flex: 1 1 auto; min-width: 0; padding: 20px; }
+::deep .rail-link { display: block; padding: 10px 12px; border-radius: 8px; color: #E6EAF2; text-decoration: none; min-height: 24px; }
+::deep .rail-link:hover { background: #172036; }
+::deep .rail-link.active { background: #172036; color: #5EEAD4; font-weight: 600; }

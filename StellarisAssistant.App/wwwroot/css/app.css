@@ -1,0 +1,39 @@
+html, body {
+    margin: 0;
+    background: #0A0F1C;
+    color: #E6EAF2;
+    font-family: "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 14px;
+}
+
+h1 { font-size: 26px; margin: 0 0 12px; }
+h2 { font-size: 18px; margin: 0 0 12px; }
+a { color: #5EEAD4; }
+.muted { color: #9AA6BF; }
+
+.card {
+    background: #111829;
+    border: 1px solid #24304A;
+    border-radius: 14px;
+    padding: 20px;
+    max-width: 900px;
+    margin-top: 20px;
+}
+
+.about { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
+.about dt { color: #9AA6BF; }
+.about dd { margin: 0; }
+
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 10px 20px;
+    background: #2A1E10;
+    color: #FDBA74;
+    z-index: 1000;
+}
+
+#blazor-error-ui .dismiss { cursor: pointer; float: right; margin-left: 12px; }

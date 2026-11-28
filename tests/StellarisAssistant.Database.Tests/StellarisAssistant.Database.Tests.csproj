@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Common settings and test packages come from tests/Directory.Build.props. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\StellarisAssistant.Database\StellarisAssistant.Database.csproj" />
+  </ItemGroup>
+
+</Project>

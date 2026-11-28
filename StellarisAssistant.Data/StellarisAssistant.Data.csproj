@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The sqlproj equivalent: SQL scripts only, no C#.
+    Every .sql file is embedded in the assembly; StellarisAssistant.Database runs them on startup.
+    Resource names are the path inside this project, e.g. "Tables\0001_games.sql".
+    See README.md for the folder rules.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Remove="**\*.sql" />
+    <EmbeddedResource Include="**\*.sql" Exclude="bin\**;obj\**"
+                      LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

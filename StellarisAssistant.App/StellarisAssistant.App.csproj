@@ -1,0 +1,33 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+		<TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>StellarisAssistant.App</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="10.0.130" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StellarisAssistant.AI\StellarisAssistant.AI.csproj" />
+    <ProjectReference Include="..\StellarisAssistant.Board\StellarisAssistant.Board.csproj" />
+    <ProjectReference Include="..\StellarisAssistant.Core\StellarisAssistant.Core.csproj" />
+    <ProjectReference Include="..\StellarisAssistant.Database\StellarisAssistant.Database.csproj" />
+    <ProjectReference Include="..\StellarisAssistant.Parser\StellarisAssistant.Parser.csproj" />
+    <ProjectReference Include="..\StellarisAssistant.Rules\StellarisAssistant.Rules.csproj" />
+    <ProjectReference Include="..\StellarisAssistant.UI\StellarisAssistant.UI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="appsettings.json" />
+    <Content Remove="appsettings.json" />
+    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

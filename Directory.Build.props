@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    Shared by every project at the solution root (tests/ has its own Directory.Build.props).
+
+    StellarisVersion is the game version this release line supports. Developers change it
+    when a new Stellaris version ships (see the Release and versioning section of the plan).
+    Assistant versions are <StellarisVersion>.<build>, e.g. 4.6.0.1. build.ps1 passes the
+    full Version; local Visual Studio builds fall back to <StellarisVersion>.0.
+  -->
+  <PropertyGroup>
+    <StellarisVersion>4.6.0</StellarisVersion>
+    <Version Condition="'$(Version)' == ''">$(StellarisVersion).0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="SupportedStellarisVersion" Value="$(StellarisVersion)" />
+  </ItemGroup>
+</Project>

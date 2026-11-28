@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/tests/">
+    <File Path="tests/Directory.Build.props" />
+    <Project Path="tests/StellarisAssistant.AI.Tests/StellarisAssistant.AI.Tests.csproj" />
+    <Project Path="tests/StellarisAssistant.Board.Tests/StellarisAssistant.Board.Tests.csproj" />
+    <Project Path="tests/StellarisAssistant.Core.Tests/StellarisAssistant.Core.Tests.csproj" />
+    <Project Path="tests/StellarisAssistant.Data.Tests/StellarisAssistant.Data.Tests.csproj" />
+    <Project Path="tests/StellarisAssistant.Database.Tests/StellarisAssistant.Database.Tests.csproj" />
+    <Project Path="tests/StellarisAssistant.Parser.Tests/StellarisAssistant.Parser.Tests.csproj" />
+    <Project Path="tests/StellarisAssistant.Rules.Tests/StellarisAssistant.Rules.Tests.csproj" />
+    <Project Path="tests/StellarisAssistant.Seeder.Tests/StellarisAssistant.Seeder.Tests.csproj" />
+    <Project Path="tests/StellarisAssistant.UI.Tests/StellarisAssistant.UI.Tests.csproj" />
+  </Folder>
+  <Project Path="StellarisAssistant.AI/StellarisAssistant.AI.csproj" />
+  <Project Path="StellarisAssistant.App/StellarisAssistant.App.csproj" />
+  <Project Path="StellarisAssistant.Board/StellarisAssistant.Board.csproj" />
+  <Project Path="StellarisAssistant.Core/StellarisAssistant.Core.csproj" />
+  <Project Path="StellarisAssistant.Data/StellarisAssistant.Data.csproj" />
+  <Project Path="StellarisAssistant.Database/StellarisAssistant.Database.csproj" />
+  <Project Path="StellarisAssistant.Parser/StellarisAssistant.Parser.csproj" />
+  <Project Path="StellarisAssistant.Rules/StellarisAssistant.Rules.csproj" />
+  <Project Path="StellarisAssistant.Seeder/StellarisAssistant.Seeder.csproj" Id="a91ae87a-76a4-4868-9378-ca186b28d059" />
+  <Project Path="StellarisAssistant.UI/StellarisAssistant.UI.csproj" />
+</Solution>
