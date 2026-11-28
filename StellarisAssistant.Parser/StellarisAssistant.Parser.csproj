@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="StellarisAssistant.Parser.Tests" />
+  </ItemGroup>
+
 </Project>
