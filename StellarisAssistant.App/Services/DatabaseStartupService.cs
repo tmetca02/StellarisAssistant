@@ -19,6 +19,7 @@ namespace StellarisAssistant.App.Services;
 public sealed class DatabaseStartupService(
     IServiceScopeFactory scopes,
     IOptionsMonitor<DatabaseOptions> options,
+    DatabaseReadiness readiness,
     ILogger<DatabaseStartupService> logger) : BackgroundService
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(500);
@@ -33,6 +34,7 @@ public sealed class DatabaseStartupService(
 
         var initializedFor = options.CurrentValue;
         await InitializeAsync(stoppingToken);
+        readiness.MarkInitialized();
 
         try
         {

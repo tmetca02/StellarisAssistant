@@ -1,4 +1,4 @@
-# StellarisAssistant.Data
+﻿# StellarisAssistant.Data
 
 SQL only. Every `.sql` file here is embedded in the assembly and applied by the runner in
 `StellarisAssistant.Database` on **every startup**, in this order:
@@ -53,6 +53,21 @@ same order and in step.
 - **Rename a value:** `ALTER TYPE ... RENAME VALUE`, guarded by a check on `pg_enum`.
 - **Remove a value:** not supported. Create a new type, convert the column with
   `USING col::text::new_type`, then drop the old type, all in one delta.
+
+## Domains
+
+In-game dates use the domain `stellaris_date` (`Types/0003_stellaris_date.sql`): text in the save's
+own `YYYY.MM.DD` form with a CHECK. PostgreSQL's `date` can't hold them, because the Stellaris calendar
+has twelve 30-day months (2261.02.30 exists). Zero-padded, the text sorts in date order. Text
+parameters convert to the domain implicitly, but aggregates such as `max()` return the base type, so
+cast the result back (`max(game_date)::stellaris_date`) where a function returns the domain.
+
+## Snapshots
+
+`snapshots` holds bookmarks (the full state) and deltas (JSON Merge Patch, RFC 7386, against the
+previous save). `fn_jsonb_merge_patch` applies one patch and the aggregate `agg_jsonb_merge_patch`
+folds a series of them, so `fn_get_state_at` rebuilds any date in one query. The C# twin that builds
+the patches is `StellarisAssistant.Services.State.JsonMergePatch`.
 
 ## Changing a function's return type
 

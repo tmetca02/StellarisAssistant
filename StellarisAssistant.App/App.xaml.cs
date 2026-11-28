@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using StellarisAssistant.App.Services;
 using StellarisAssistant.Database.Configuration;
 using StellarisAssistant.Database.Extensions;
+using StellarisAssistant.Services.Extensions;
 
 namespace StellarisAssistant.App;
 
@@ -41,8 +42,10 @@ public partial class App : Application
 
         builder.Services.Configure<AssistantOptions>(builder.Configuration.GetSection(AssistantOptions.SectionName));
         builder.Services.AddDatabase(builder.Configuration.GetSection(DatabaseOptions.SectionName));
+        builder.Services.AddAssistantServices(builder.Configuration.GetSection(AssistantOptions.SectionName));
 
-        // Background services. Stubs for now; see the development plan for each phase.
+        // Background services. The watcher waits for the first database initialization.
+        builder.Services.AddSingleton<DatabaseReadiness>();
         builder.Services.AddHostedService<DatabaseStartupService>();
         builder.Services.AddHostedService<SaveWatcherService>();
 

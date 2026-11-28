@@ -9,6 +9,7 @@
     <Project Path="tests/StellarisAssistant.Parser.Tests/StellarisAssistant.Parser.Tests.csproj" />
     <Project Path="tests/StellarisAssistant.Rules.Tests/StellarisAssistant.Rules.Tests.csproj" />
     <Project Path="tests/StellarisAssistant.Seeder.Tests/StellarisAssistant.Seeder.Tests.csproj" />
+    <Project Path="tests/StellarisAssistant.Services.Tests/StellarisAssistant.Services.Tests.csproj" />
     <Project Path="tests/StellarisAssistant.UI.Tests/StellarisAssistant.UI.Tests.csproj" />
   </Folder>
   <Project Path="StellarisAssistant.AI/StellarisAssistant.AI.csproj" />
@@ -20,5 +21,6 @@
   <Project Path="StellarisAssistant.Parser/StellarisAssistant.Parser.csproj" />
   <Project Path="StellarisAssistant.Rules/StellarisAssistant.Rules.csproj" />
   <Project Path="StellarisAssistant.Seeder/StellarisAssistant.Seeder.csproj" Id="a91ae87a-76a4-4868-9378-ca186b28d059" />
+  <Project Path="StellarisAssistant.Services/StellarisAssistant.Services.csproj" />
   <Project Path="StellarisAssistant.UI/StellarisAssistant.UI.csproj" />
 </Solution>
