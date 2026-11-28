@@ -38,6 +38,23 @@ public class DatabaseOptions
     && Password == other.Password
     && SSLOption == other.SSLOption;
 
+  /// <summary>A copy, to edit without touching the bound instance.</summary>
+  public DatabaseOptions Clone() => (DatabaseOptions)MemberwiseClone();
+
+  /// <summary>The connection string these settings build, with any password masked: for showing in Settings.</summary>
+  public string DescribeConnection()
+  {
+    var masked = Clone();
+    if (masked.Password.Length > 0)
+    {
+      masked.Password = "********";
+    }
+
+    return Provider == DatabaseProvider.MSSQL
+      ? ConnectionStringFactory.BuildSqlServer(masked)
+      : ConnectionStringFactory.BuildPostgres(masked);
+  }
+
   /// <summary>Every setting is the same.</summary>
   public bool IsEquivalentTo(DatabaseOptions other) =>
     HasSameConnection(other)

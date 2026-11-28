@@ -3,6 +3,7 @@ using System.Windows;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using StellarisAssistant.App.Services;
 using StellarisAssistant.Database.Configuration;
 using StellarisAssistant.Database.Extensions;
@@ -43,6 +44,15 @@ public partial class App : Application
         builder.Services.Configure<AssistantOptions>(builder.Configuration.GetSection(AssistantOptions.SectionName));
         builder.Services.AddDatabase(builder.Configuration.GetSection(DatabaseOptions.SectionName));
         builder.Services.AddAssistantServices(builder.Configuration.GetSection(AssistantOptions.SectionName));
+
+        // The database password comes from Windows Credential Manager, not a settings file.
+        builder.Services.AddSingleton<CredentialStore>();
+        builder.Services.AddSingleton<IPostConfigureOptions<DatabaseOptions>, DatabasePasswordFromCredentials>();
+        builder.Services.AddSingleton<DatabaseInitializer>();
+
+        // Settings screen.
+        builder.Services.AddSingleton<FolderPicker>();
+        builder.Services.AddScoped<SettingsService>();
 
         // Background services. The watcher waits for the first database initialization.
         builder.Services.AddSingleton<DatabaseReadiness>();

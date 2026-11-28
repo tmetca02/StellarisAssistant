@@ -1,10 +1,8 @@
 ﻿using System.Threading.Channels;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StellarisAssistant.Database.Configuration;
-using StellarisAssistant.Database.Interfaces;
 
 namespace StellarisAssistant.App.Services;
 
@@ -17,8 +15,8 @@ namespace StellarisAssistant.App.Services;
 /// first, which both lets the swap happen and folds the two events a single file save often raises into one.
 /// </remarks>
 public sealed class DatabaseStartupService(
-    IServiceScopeFactory scopes,
     IOptionsMonitor<DatabaseOptions> options,
+    DatabaseInitializer initializer,
     DatabaseReadiness readiness,
     ILogger<DatabaseStartupService> logger) : BackgroundService
 {
@@ -63,19 +61,7 @@ public sealed class DatabaseStartupService(
         }
     }
 
-    private async Task InitializeAsync(CancellationToken stoppingToken)
-    {
-        try
-        {
-            // The facade is scoped, and a hosted service is a singleton, so it gets a scope of its own.
-            await using var scope = scopes.CreateAsyncScope();
-            var database = scope.ServiceProvider.GetRequiredService<IDatabaseFacade>();
-            await database.InitializeAsync(stoppingToken);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // The app keeps running so the user can fix the settings.
-            logger.LogError(ex, "Database initialization failed. Check the database settings.");
-        }
-    }
+    private Task InitializeAsync(CancellationToken stoppingToken) =>
+        // Failures are logged and kept by the initializer; the app keeps running so the user can fix the settings.
+        initializer.InitializeAsync(options.CurrentValue, stoppingToken);
 }

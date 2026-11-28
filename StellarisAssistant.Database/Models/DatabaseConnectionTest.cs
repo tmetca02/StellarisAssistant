@@ -20,7 +20,7 @@ public sealed record DatabaseConnectionTest(
   /// <summary>One line for the Settings screen.</summary>
   public string Summary =>
     !Succeeded ? $"Couldn't connect: {Error}"
-    : !DatabaseExists ? $"Connected to {ServerName} {ServerVersion}. The database doesn't exist yet; it's created on first start."
+    : !DatabaseExists ? $"Connected to {ServerName} {ServerVersion}. The database doesn't exist yet; saving these settings creates it."
     : Provider == DatabaseProvider.MSSQL ? $"Connected to SQL Server {ServerVersion}"
     : !PgvectorAvailable ? $"Connected to PostgreSQL {ServerVersion}, but the pgvector extension isn't installed on the server."
     : $"Connected to PostgreSQL {ServerVersion} · pgvector {(PgvectorInstalled ? "enabled" : "available")}";

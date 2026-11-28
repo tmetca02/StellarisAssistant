@@ -57,7 +57,8 @@ internal sealed class ProviderFactory : IProviderFactory, IAsyncDisposable, IDis
     }
   }
 
-  private static IDatabaseProvider Create(DatabaseOptions options) => options.Provider switch
+  /// <summary>A new provider for <paramref name="options"/>. The caller owns it (see <see cref="DisposeProviderAsync"/>).</summary>
+  internal static IDatabaseProvider Create(DatabaseOptions options) => options.Provider switch
   {
     DatabaseProvider.MSSQL => new SqlServerProvider(options),
     DatabaseProvider.PostgreSQL => new PostgresProvider(options),
@@ -114,7 +115,7 @@ internal sealed class ProviderFactory : IProviderFactory, IAsyncDisposable, IDis
     }
   }
 
-  private static ValueTask DisposeProviderAsync(IDatabaseProvider provider) => provider switch
+  internal static ValueTask DisposeProviderAsync(IDatabaseProvider provider) => provider switch
   {
     IAsyncDisposable asyncDisposable => asyncDisposable.DisposeAsync(),
     IDisposable disposable => DisposeSync(disposable),

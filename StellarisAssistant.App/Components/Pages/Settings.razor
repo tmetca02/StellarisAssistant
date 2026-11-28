@@ -1,14 +1,279 @@
-@page "/settings"
+﻿@page "/settings"
+@using System.Text.Json
+@using StellarisAssistant.Database.Configuration
+@using StellarisAssistant.Database.Models
+@using StellarisAssistant.Services.Ingestion
+@inject SettingsService SettingsService
+@inject FolderPicker Folders
+@inject IGameDataProvider GameData
+@inject DatabaseInitializer Initializer
 
 <h1>Settings</h1>
-<p class="muted">Save games, storage, database, AI provider and tablet settings go here (Phases 2, 5 and 7).</p>
 
-<section class="card" aria-label="About">
-    <h2>About</h2>
-    <dl class="about">
-        <dt>Assistant version</dt>
-        <dd>@AppInfo.AssistantVersion</dd>
-        <dt>Supported Stellaris version</dt>
-        <dd>@AppInfo.SupportedStellarisVersion</dd>
-    </dl>
-</section>
+@if (SettingsService.FilesWithPassword is { Count: > 0 } files)
+{
+    <p class="notice" role="note">
+        <strong>The database password is in plain text in @string.Join(" and ", files).</strong>
+        Save these settings once to store it in Windows Credential Manager, then delete the
+        <code>"Password"</code> line from <code>appsettings.json</code> in the App project.
+        (Saving removes it from the user settings file for you.)
+    </p>
+}
+
+<div class="settings">
+    <section class="card" aria-labelledby="saves-h">
+        <h2 id="saves-h">Save games</h2>
+
+        <label for="save-folder">Save games folder</label>
+        <div class="row">
+            <input id="save-folder" @bind="_model.SaveGamesFolder" @bind:event="oninput" placeholder="@DefaultSaveFolder" />
+            <button type="button" class="btn" @onclick="BrowseSaveFolder">Browse…</button>
+        </div>
+        <p class="hint">Leave empty to use the game's folder under Documents.</p>
+
+        <label for="rebuild">Rebuild the sector board every</label>
+        <div class="row narrow">
+            <input id="rebuild" type="number" min="1" max="120" @bind="_model.RebuildEveryMonths" @bind:event="oninput" />
+            <span>in-game months</span>
+        </div>
+        <p class="hint">Rebuild now on the board ignores this.</p>
+    </section>
+
+    <section class="card" aria-labelledby="game-h">
+        <h2 id="game-h">Stellaris game files</h2>
+
+        <label for="game-folder">Stellaris install folder</label>
+        <div class="row">
+            <input id="game-folder" @bind="_model.StellarisFolder" @bind:event="oninput" placeholder="Found in your Steam libraries when empty" />
+            <button type="button" class="btn" @onclick="BrowseGameFolder">Browse…</button>
+        </div>
+        <p class="hint">
+            Used for names (localisation) and game rules.
+            @if (_gameFolderInUse is null)
+            {
+                <span>Checking…</span>
+            }
+            else if (_gameFolderInUse.Length == 0)
+            {
+                <span class="warn">Not found yet: names are stored as raw keys until it's set.</span>
+            }
+            else
+            {
+                <span>In use: @_gameFolderInUse</span>
+            }
+        </p>
+    </section>
+
+    <section class="card" aria-labelledby="storage-h">
+        <h2 id="storage-h">Storage</h2>
+
+        <label for="bookmark">Bookmark every</label>
+        <div class="row narrow">
+            <input id="bookmark" type="number" min="1" max="100" @bind="_model.BookmarkEveryYears" @bind:event="oninput" />
+            <span>in-game years</span>
+        </div>
+        <p class="hint">A full snapshot at each bookmark, with deltas for the saves in between. Deltas are removed when the next bookmark is written.</p>
+    </section>
+
+    <section class="card" aria-labelledby="db-h">
+        <h2 id="db-h">Database</h2>
+
+        <div class="grid">
+            <div>
+                <label for="db-provider">Provider</label>
+                <select id="db-provider" @bind="_model.Provider">
+                    <option value="@DatabaseProvider.PostgreSQL">PostgreSQL</option>
+                    <option value="@DatabaseProvider.MSSQL">SQL Server</option>
+                </select>
+            </div>
+            <div>
+                <label for="db-ssl">SSL</label>
+                <select id="db-ssl" @bind="_model.SSLOption">
+                    <option value="@SSLOptions.Disable">Disable</option>
+                    <option value="@SSLOptions.Prefer">Prefer</option>
+                    <option value="@SSLOptions.Require">Require</option>
+                </select>
+            </div>
+            <div>
+                <label for="db-host">Server</label>
+                <input id="db-host" @bind="_model.Host" @bind:event="oninput" />
+            </div>
+            <div>
+                <label for="db-port">Port</label>
+                <input id="db-port" type="number" min="0" max="65535" @bind="_model.Port" @bind:event="oninput" />
+                <p class="hint">0 uses the default (@(_model.Provider == DatabaseProvider.MSSQL ? "1433" : "5432")).</p>
+            </div>
+            <div>
+                <label for="db-name">Database name</label>
+                <input id="db-name" @bind="_model.DatabaseName" @bind:event="oninput" />
+            </div>
+            <div>
+                <label for="db-user">Username</label>
+                <input id="db-user" @bind="_model.Username" @bind:event="oninput" />
+                @if (_model.Provider == DatabaseProvider.MSSQL)
+                {
+                    <p class="hint">Empty uses Windows authentication.</p>
+                }
+            </div>
+            <div class="span">
+                <label for="db-password">Password</label>
+                <input id="db-password" type="password" autocomplete="new-password" @bind="_model.Password" @bind:event="oninput"
+                       placeholder="@(SettingsService.HasSavedPassword ? "Saved in Windows Credential Manager (type to replace)" : "")" />
+                <p class="hint">Stored in Windows Credential Manager, never in a settings file.</p>
+            </div>
+        </div>
+
+        <p class="label">Connection string (built for you)</p>
+        <code class="conn">@SettingsService.DescribeConnection(_model)</code>
+
+        <div class="row actions">
+            <button type="button" class="btn" @onclick="TestAsync" disabled="@_busy">Test connection</button>
+            @if (_test is not null)
+            {
+                <span class="@(_test.Succeeded ? "ok" : "bad")" role="status">@_test.Summary</span>
+            }
+        </div>
+
+        @if (Initializer.LastResult is { } last)
+        {
+            <p class="hint">Last database setup @last.At.ToString("HH:mm"): @last.Message</p>
+        }
+    </section>
+
+    <section class="card" aria-labelledby="about-h">
+        <h2 id="about-h">About</h2>
+        <dl class="about">
+            <dt>Assistant version</dt>
+            <dd>@AppInfo.AssistantVersion</dd>
+            <dt>Supported Stellaris version</dt>
+            <dd>@AppInfo.SupportedStellarisVersion</dd>
+            <dt>Settings file</dt>
+            <dd><code>@AppInfo.UserSettingsPath</code></dd>
+        </dl>
+    </section>
+</div>
+
+<div class="savebar" role="region" aria-label="Save settings">
+    <button type="button" class="btn primary" @onclick="SaveAsync" disabled="@(_busy || !IsDirty)">
+        @(_busy ? "Saving…" : "Save changes")
+    </button>
+    <button type="button" class="btn" @onclick="Revert" disabled="@(_busy || !IsDirty)">Revert</button>
+    @if (_problems.Count > 0)
+    {
+        <span class="bad" role="alert">@string.Join(" ", _problems)</span>
+    }
+    else if (_result is not null)
+    {
+        <span class="@(_result.Saved ? "ok" : "bad")" role="status">
+            @_result.Message
+            @if (!_result.Saved && _result.Test is { Succeeded: false } failedTest)
+            {
+                <span> @failedTest.Summary</span>
+            }
+            @if (!_result.Saved && _result.Init is { Succeeded: false } failedInit)
+            {
+                <span> @failedInit.Message</span>
+            }
+        </span>
+    }
+    else if (IsDirty)
+    {
+        <span class="muted">Unsaved changes</span>
+    }
+</div>
+
+@code {
+    private SettingsModel _model = new();
+    private string _saved = string.Empty;
+    private string? _gameFolderInUse;
+    private DatabaseConnectionTest? _test;
+    private SettingsSaveResult? _result;
+    private IReadOnlyList<string> _problems = [];
+    private bool _busy;
+
+    private static string DefaultSaveFolder => SaveWatcherService.ResolveFolder(new AssistantOptions());
+
+    private bool IsDirty => Snapshot(_model) != _saved;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Load();
+        // Loading the game's localisation can take a few seconds the first time: off the UI thread.
+        _gameFolderInUse = await Task.Run(() => GameData.Get().Folder ?? string.Empty);
+    }
+
+    private void Load()
+    {
+        _model = SettingsService.Load();
+        _saved = Snapshot(_model);
+    }
+
+    private void Revert()
+    {
+        Load();
+        _problems = [];
+        _result = null;
+        _test = null;
+    }
+
+    private async Task BrowseSaveFolder()
+    {
+        var folder = await Folders.PickAsync("Stellaris save games folder", _model.SaveGamesFolder.Length > 0 ? _model.SaveGamesFolder : DefaultSaveFolder);
+        if (folder is not null)
+        {
+            _model.SaveGamesFolder = folder;
+        }
+    }
+
+    private async Task BrowseGameFolder()
+    {
+        var folder = await Folders.PickAsync("Stellaris install folder", _model.StellarisFolder.Length > 0 ? _model.StellarisFolder : _gameFolderInUse);
+        if (folder is not null)
+        {
+            _model.StellarisFolder = folder;
+        }
+    }
+
+    private async Task TestAsync()
+    {
+        _busy = true;
+        _test = null;
+        try
+        {
+            _test = await SettingsService.TestConnectionAsync(_model);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _problems = SettingsService.Validate(_model);
+        _result = null;
+        if (_problems.Count > 0)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _result = await SettingsService.SaveAsync(_model);
+            if (_result.Saved)
+            {
+                // The new password is in Credential Manager now; don't keep it in the form.
+                _model.Password = string.Empty;
+                _saved = Snapshot(_model);
+                _gameFolderInUse = await Task.Run(() => GameData.Get().Folder ?? string.Empty);
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string Snapshot(SettingsModel model) => JsonSerializer.Serialize(model);
+}

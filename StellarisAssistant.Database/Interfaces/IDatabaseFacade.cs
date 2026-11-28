@@ -21,10 +21,22 @@ public interface IDatabaseFacade
   Task<DatabaseConnectionTest> TestConnectionAsync(CancellationToken cancellationToken = default);
 
   /// <summary>
+  /// Tests settings that aren't in use yet (Settings › Test connection, and before saving), with a
+  /// temporary provider. The current provider and its connections are left alone.
+  /// </summary>
+  Task<DatabaseConnectionTest> TestConnectionAsync(DatabaseOptions candidate, CancellationToken cancellationToken = default);
+
+  /// <summary>
   /// Creates the database if it's missing, then applies StellarisAssistant.Data's scripts
   /// (PostgreSQL only). Safe on every startup. Call it once, before any query.
   /// </summary>
   Task InitializeAsync(CancellationToken cancellationToken = default);
+
+  /// <summary>
+  /// <see cref="InitializeAsync(CancellationToken)"/> for settings that aren't in use yet, with a
+  /// temporary provider: prepares a database before the app switches to it.
+  /// </summary>
+  Task InitializeAsync(DatabaseOptions candidate, CancellationToken cancellationToken = default);
 
   /// <summary>
   /// A command for the configured provider. <paramref name="commandText"/> is a routine name, not SQL:

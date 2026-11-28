@@ -1,0 +1,88 @@
+﻿.settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 16px; padding-bottom: 72px; }
+.settings ::deep .card, .card { margin-top: 0; max-width: none; }
+
+label, .label { display: block; margin: 12px 0 6px; color: #C9D2E3; font-weight: 500; }
+h2 + label { margin-top: 0; }
+
+input, select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 38px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid #24304A;
+    background: #0D1324;
+    color: #E6EAF2;
+    font: inherit;
+}
+input:focus-visible, select:focus-visible, .btn:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 1px; }
+input::placeholder { color: #7D89A3; }
+
+.row { display: flex; gap: 8px; align-items: center; }
+.row input { flex: 1 1 auto; }
+.row.narrow input { flex: 0 0 110px; }
+.row.actions { margin-top: 12px; flex-wrap: wrap; }
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.grid .span { grid-column: 1 / -1; }
+@media (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.hint { margin: 6px 0 0; font-size: 12px; color: #9AA6BF; }
+.warn { color: #FCD34D; }
+.ok { color: #5EEAD4; }
+.bad { color: #FCA5A5; }
+
+.conn {
+    display: block;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #0D1324;
+    border: 1px solid #24304A;
+    color: #C9D2E3;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.btn {
+    min-height: 38px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid #24304A;
+    background: #172036;
+    color: #E6EAF2;
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: #1E2A45; }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.btn.primary { background: #0F2E2B; border-color: #2B5D58; color: #99F6E4; }
+
+.savebar {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin: 0 -20px -20px;
+    padding: 12px 20px;
+    background: #0D1324;
+    border-top: 1px solid #24304A;
+}
+
+.about { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
+.about dt { color: #9AA6BF; }
+.about dd { margin: 0; overflow-wrap: anywhere; }
+.muted { color: #9AA6BF; }
+
+.notice {
+    max-width: 960px;
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: #2A1E10;
+    border: 1px solid #5A4220;
+    color: #FDE6C4;
+}
+.notice code { color: #FCD34D; }

@@ -30,9 +30,24 @@ internal sealed partial class DatabaseFacade(
 
   // ---------------------------------------------------------------- Setup
 
-  public async Task<DatabaseConnectionTest> TestConnectionAsync(CancellationToken cancellationToken = default)
+  public Task<DatabaseConnectionTest> TestConnectionAsync(CancellationToken cancellationToken = default) =>
+    TestAsync(_providerFactory.GetProvider(), cancellationToken);
+
+  public Task<DatabaseConnectionTest> TestConnectionAsync(DatabaseOptions candidate, CancellationToken cancellationToken = default) =>
+    WithTemporaryProviderAsync(candidate, provider => TestAsync(provider, cancellationToken));
+
+  public Task InitializeAsync(CancellationToken cancellationToken = default) =>
+    InitializeAsync(_providerFactory.GetProvider(), cancellationToken);
+
+  public Task InitializeAsync(DatabaseOptions candidate, CancellationToken cancellationToken = default) =>
+    WithTemporaryProviderAsync<object?>(candidate, async provider =>
+    {
+      await InitializeAsync(provider, cancellationToken);
+      return null;
+    });
+
+  private async Task<DatabaseConnectionTest> TestAsync(IDatabaseProvider provider, CancellationToken cancellationToken)
   {
-    var provider = _providerFactory.GetProvider();
     try
     {
       return await ProbeAsync(provider, provider.Options.DatabaseName, databaseExists: true, cancellationToken);
@@ -55,12 +70,9 @@ internal sealed partial class DatabaseFacade(
     }
   }
 
-  public Task InitializeAsync(CancellationToken cancellationToken = default)
-  {
-    var provider = _providerFactory.GetProvider();
-
+  private Task InitializeAsync(IDatabaseProvider provider, CancellationToken cancellationToken) =>
     // Every step is idempotent, so the whole thing can simply run again after a transient error.
-    return WithRetryAsync<object?>(provider, async token =>
+    WithRetryAsync<object?>(provider, async token =>
     {
       await EnsureDatabaseExistsAsync(provider, token);
 
@@ -77,6 +89,23 @@ internal sealed partial class DatabaseFacade(
       await new ScriptRunner(_logger).RunAsync(connection, token);
       return null;
     }, cancellationToken);
+
+  /// <summary>
+  /// Runs <paramref name="work"/> against a provider built from <paramref name="candidate"/> rather than
+  /// the current settings, then disposes it. The factory and its connection pools aren't touched.
+  /// </summary>
+  private static async Task<T> WithTemporaryProviderAsync<T>(DatabaseOptions candidate, Func<IDatabaseProvider, Task<T>> work)
+  {
+    ArgumentNullException.ThrowIfNull(candidate);
+    var provider = Factories.ProviderFactory.Create(candidate);
+    try
+    {
+      return await work(provider);
+    }
+    finally
+    {
+      await Factories.ProviderFactory.DisposeProviderAsync(provider);
+    }
   }
 
   // ---------------------------------------------------------------- Commands
