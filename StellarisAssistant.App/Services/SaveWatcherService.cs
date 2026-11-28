@@ -24,6 +24,7 @@ public sealed class SaveWatcherService(
     IServiceScopeFactory scopes,
     IOptionsMonitor<AssistantOptions> options,
     DatabaseReadiness database,
+    IngestionEvents events,
     ILogger<SaveWatcherService> logger) : BackgroundService
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromSeconds(3);
@@ -188,6 +189,7 @@ public sealed class SaveWatcherService(
                     logger.LogInformation("{Summary}", result.Summary);
                 }
 
+                events.Publish(result);
                 return;
             }
             catch (Exception ex) when (IsStillBeingWritten(ex) && attempt < MaxAttempts)

@@ -1,9 +1,19 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- The sector board's view model, built deterministically from a stored state. No AI, no database. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StellarisAssistant.Core\StellarisAssistant.Core.csproj" />
+    <ProjectReference Include="..\StellarisAssistant.Parser\StellarisAssistant.Parser.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StellarisAssistant.Board.Tests" />
+  </ItemGroup>
 
 </Project>

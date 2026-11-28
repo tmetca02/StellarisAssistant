@@ -47,8 +47,17 @@ public sealed record Planet
   public required IReadOnlyList<Job> Jobs { get; init; }
   public required double VacantJobs { get; init; }
 
-  /// <summary>Pops in idle jobs: civilians, maintenance drones, servants, peasants.</summary>
+  /// <summary>
+  /// Pops in idle jobs: civilians, maintenance drones, servants, peasants. These are the fallback jobs
+  /// pops take when there's no other job for them; they have no cap, so they never count as vacant.
+  /// </summary>
   public required double Civilians { get; init; }
+
+  /// <summary>
+  /// The name of the idle job most of <see cref="Civilians"/> are in ("Maintenance Drone", "Civilian").
+  /// Not required, so states stored before it existed still read.
+  /// </summary>
+  public string IdleJob { get; init; } = string.Empty;
 
   public required IReadOnlyList<StratumJobs> JobsByStratum { get; init; }
 

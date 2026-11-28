@@ -1,8 +1,10 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <!-- Common settings and test packages come from tests/Directory.Build.props. -->
 
   <ItemGroup>
     <ProjectReference Include="..\..\StellarisAssistant.Board\StellarisAssistant.Board.csproj" />
+    <!-- The board is built from stored states; StateExtractor makes realistic ones from a gamestate. -->
+    <ProjectReference Include="..\..\StellarisAssistant.Services\StellarisAssistant.Services.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using StellarisAssistant.Services.Boards;
 using StellarisAssistant.Services.Games;
 using StellarisAssistant.Services.Ingestion;
 using StellarisAssistant.Services.Snapshots;
@@ -18,9 +19,11 @@ public static class ServiceCollectionExtensions
     services.Configure<IngestionOptions>(section);
 
     services.AddSingleton<IGameDataProvider, GameDataProvider>();
+    services.AddSingleton<IngestionEvents>();
     services.AddScoped<IGameService, GameService>();
     services.AddScoped<ISnapshotService, SnapshotService>();
     services.AddScoped<ISaveIngester, SaveIngester>();
+    services.AddScoped<IBoardService, BoardService>();
     return services;
   }
 }

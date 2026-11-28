@@ -1,0 +1,279 @@
+﻿@* The sector board. Renders a SectorBoard and raises events; owns no data, so the desktop window
+   and the tablet page can both host it. Sizes itself to its own width (container queries), so it
+   fits a 1080p, 1440p or portrait side monitor without knowing which. *@
+
+<section class="board" aria-label="Sector board">
+    <header class="board-head">
+        <div class="titles">
+            <h2>Sector board</h2>
+            <p class="sub">
+                @Board.EmpireName · @Board.GameDate
+                @if (Board.IsHistorical)
+                {
+                    <span class="tag history">History</span>
+                }
+                @if (!string.IsNullOrEmpty(StatusNote))
+                {
+                    <span class="note">· @StatusNote</span>
+                }
+            </p>
+        </div>
+        <div class="actions">
+            @if (Board.IsHistorical)
+            {
+                <button type="button" class="btn" @onclick="OnLive">Back to latest</button>
+            }
+            <button type="button" class="btn primary" @onclick="OnRebuild" disabled="@IsBuilding">
+                @(IsBuilding ? "Rebuilding…" : "Rebuild now")
+            </button>
+        </div>
+    </header>
+
+    @if (_attention.Count > 0)
+    {
+        <p class="attention" role="status">
+            <strong>@_attention.Count planet @(_attention.Count == 1 ? "issue" : "issues"):</strong>
+            @string.Join(" · ", _attention.Take(3).Select(f => $"{f.Planet}: {f.Text}"))@(_attention.Count > 3 ? " …" : "")
+        </p>
+    }
+
+    <div class="grid">
+        <section class="panel" aria-labelledby="econ-h">
+            <h3 id="econ-h">Economy · monthly</h3>
+            <table class="econ">
+                <thead>
+                    <tr><th scope="col">Resource</th><th scope="col" class="num">Net</th><th scope="col" class="num">Change</th><th scope="col" class="num">Stored</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in Board.Economy)
+                    {
+                        <tr>
+                            <th scope="row">@line.Label</th>
+                            <td class="num @Tone(line.Net)">@BoardBuilder.Signed(line.Net)</td>
+                            <td class="num muted">@(line.NetChange is double c ? BoardBuilder.Signed(c) : "–")</td>
+                            <td class="num">
+                                @BoardBuilder.Compact(line.Stockpile)
+                                @if (line.RunwayMonths is double runway)
+                                {
+                                    <span class="runway @(runway < 12 ? "bad" : "warn")" title="Months until this runs out at the current rate">@RunwayText(runway)</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (Board.DeficitCharge > 0 || Board.GameDeficitCharge > 0)
+            {
+                <p class="muted small deficit">
+                    Planet deficits cost @BoardBuilder.Signed(-(Board.GameDeficitCharge ?? Board.DeficitCharge)) trade a month
+                    @if (Board.GameDeficitCharge is not null)
+                    {
+                        <span>(estimate @BoardBuilder.Signed(-Board.DeficitCharge))</span>
+                    }
+                </p>
+            }
+        </section>
+
+        <section class="panel" aria-labelledby="research-h">
+            <h3 id="research-h">Research · monthly</h3>
+            <p class="big">
+                @BoardBuilder.Compact(Board.Research.Total)
+                @if (Board.Research.TotalChange is double rc)
+                {
+                    <span class="delta @Tone(rc)">@BoardBuilder.Signed(rc)</span>
+                }
+            </p>
+            <dl class="pairs">
+                <dt>Physics</dt><dd>@BoardBuilder.Compact(Board.Research.Physics)</dd>
+                <dt>Society</dt><dd>@BoardBuilder.Compact(Board.Research.Society)</dd>
+                <dt>Engineering</dt><dd>@BoardBuilder.Compact(Board.Research.Engineering)</dd>
+            </dl>
+        </section>
+
+        <section class="panel" aria-labelledby="military-h">
+            <h3 id="military-h">Fleets</h3>
+            <p class="big">
+                @BoardBuilder.Compact(Board.Military.Power) <span class="unit">power</span>
+                @if (Board.Military.PowerChange is double pc)
+                {
+                    <span class="delta @Tone(pc)">@BoardBuilder.Signed(pc)</span>
+                }
+            </p>
+            <dl class="pairs">
+                <dt>Military fleets</dt><dd>@Board.Military.Fleets</dd>
+                <dt>Naval capacity used</dt><dd>@Board.Military.NavalCapacityUsed</dd>
+                <dt>Starbases and outposts</dt><dd>@Board.Military.Starbases</dd>
+                <dt>Civilian ships</dt>
+                <dd>
+                    @Board.Military.CivilianShips
+                    @if (Board.Military.IdleCivilianShips > 0)
+                    {
+                        <span class="tag warn">@Board.Military.IdleCivilianShips idle</span>
+                    }
+                </dd>
+            </dl>
+        </section>
+
+        <section class="panel" aria-labelledby="threats-h">
+            <h3 id="threats-h">Threats</h3>
+            @if (Board.Threats.Count == 0)
+            {
+                <p class="muted">No known empire is both unfriendly and at least half our strength.</p>
+            }
+            else
+            {
+                <ul class="rows">
+                    @foreach (var threat in Board.Threats)
+                    {
+                        <li>
+                            <span class="name">@threat.Name</span>
+                            <span class="tag @(threat.Ratio >= 1 ? "bad" : "warn")">@threat.Strength</span>
+                            <span class="muted small">@BoardBuilder.Compact(threat.Power) power · @threat.Reason</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section class="panel" aria-labelledby="diplo-h">
+            <h3 id="diplo-h">Diplomacy · @Board.Diplomacy.Count known</h3>
+            <ul class="rows">
+                @foreach (var line in _showAllDiplomacy ? Board.Diplomacy : Board.Diplomacy.Take(DiplomacyRows))
+                {
+                    <li>
+                        <span class="name">@line.Name</span>
+                        <span class="num @Tone(line.Opinion)" title="Their opinion of us">@BoardBuilder.Signed(line.Opinion)</span>
+                        @if (line.IsRival)
+                        {
+                            <span class="tag bad">Rival</span>
+                        }
+                        @foreach (var agreement in line.Agreements.Where(a => !a.Equals("Rivalry", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            <span class="tag">@agreement</span>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (Board.Diplomacy.Count > DiplomacyRows)
+            {
+                <button type="button" class="link" @onclick="() => _showAllDiplomacy = !_showAllDiplomacy">
+                    @(_showAllDiplomacy ? "Show fewer" : $"Show all {Board.Diplomacy.Count}")
+                </button>
+            }
+        </section>
+
+        <section class="panel wide" aria-labelledby="planets-h">
+            <h3 id="planets-h">Planets · @Board.Colonies colonies · @BoardBuilder.Compact(Board.Pops) pops</h3>
+            <div class="sectors">
+                @foreach (var sector in Board.Sectors)
+                {
+                    <section class="sector @(sector.IsCore ? "core" : sector.IsFrontier ? "frontier" : "")" aria-label="@sector.Name">
+                        <header class="sector-head">
+                            <h4>@sector.Name</h4>
+                            @if (sector.IsCore)
+                            {
+                                <span class="tag core-tag">Core</span>
+                            }
+                            @if (sector.PlanetsNeedingAttention > 0)
+                            {
+                                <span class="tag warn">@sector.PlanetsNeedingAttention need attention</span>
+                            }
+                            <span class="sector-meta">
+                                @sector.Planets.Count @(sector.Planets.Count == 1 ? "planet" : "planets") · @BoardBuilder.Compact(sector.Pops) pops
+                                @if (!string.IsNullOrEmpty(sector.Governor))
+                                {
+                                    <span> · Governor @sector.Governor</span>
+                                }
+                            </span>
+                        </header>
+                        <ul class="planets">
+                            @foreach (var planet in sector.Planets)
+                            {
+                                <li class="planet">
+                                    <div class="planet-main">
+                                        <span class="name">@planet.Name</span>
+                                        @if (planet.IsCapital)
+                                        {
+                                            <span class="tag">Capital</span>
+                                        }
+                                        <span class="muted small">@planet.Class @planet.Size · @BoardBuilder.Compact(planet.Pops) pops</span>
+                                    </div>
+                                    <div class="planet-stats small">
+                                        <span>Stability <strong class="@(planet.Stability < 50 ? "neg" : "")">@planet.Stability.ToString("0")</strong></span>
+                                        <span>Housing <strong class="@(planet.FreeHousing < 0 ? "neg" : "")">@BoardBuilder.Signed(planet.FreeHousing)</strong></span>
+                                        <span>Vacant jobs <strong>@BoardBuilder.Compact(planet.VacantJobs)</strong></span>
+                                        @if (planet.IdlePops >= 1)
+                                        {
+                                            <span title="Pops in the fallback job: there's no other job for them">@planet.IdleJob <strong class="@(planet.HasManyIdle ? "neg" : "")">@BoardBuilder.Compact(planet.IdlePops)</strong></span>
+                                        }
+                                    </div>
+                                    @if (planet.Flags.Count > 0)
+                                    {
+                                        <div class="flags">
+                                            @foreach (var flag in planet.Flags)
+                                            {
+                                                <span class="tag @FlagClass(flag.Severity)">@flag.Text</span>
+                                            }
+                                        </div>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </section>
+                }
+            </div>
+        </section>
+    </div>
+
+    @if (Board.Timeline.Count > 1)
+    {
+        <nav class="timeline" aria-label="Timeline">
+            <span class="muted small">Timeline</span>
+            <div class="years">
+                @foreach (var year in Board.Timeline)
+                {
+                    <button type="button" class="year" aria-pressed="@(year.IsShown ? "true" : "false")"
+                            title="Show @year.LastDate" @onclick="() => OnPickDate.InvokeAsync(year.LastDate)">
+                        @year.Year
+                    </button>
+                }
+            </div>
+        </nav>
+    }
+</section>
+
+@code {
+    private const int DiplomacyRows = 8;
+
+    private List<BoardFlag> _attention = [];
+    private bool _showAllDiplomacy;
+
+    [Parameter, EditorRequired] public SectorBoard Board { get; set; } = default!;
+
+    /// <summary>A rebuild is running: the Rebuild button shows it and is disabled.</summary>
+    [Parameter] public bool IsBuilding { get; set; }
+
+    /// <summary>A short line about freshness, e.g. "latest save 2284.09.01 · rebuilds every 12 months".</summary>
+    [Parameter] public string? StatusNote { get; set; }
+
+    [Parameter] public EventCallback OnRebuild { get; set; }
+    [Parameter] public EventCallback OnLive { get; set; }
+
+    /// <summary>A timeline year was picked: its last stored save's date.</summary>
+    [Parameter] public EventCallback<string> OnPickDate { get; set; }
+
+    protected override void OnParametersSet() =>
+        _attention = Board.AllFlags.Where(f => f.Severity >= FlagSeverity.Warning).ToList();
+
+    private static string Tone(double value) => value switch { > 0 => "pos", < 0 => "neg", _ => "" };
+
+    private static string FlagClass(FlagSeverity severity) => severity switch
+    {
+        FlagSeverity.Critical => "bad",
+        FlagSeverity.Warning => "warn",
+        _ => "info",
+    };
+
+    private static string RunwayText(double months) =>
+        months >= 24 ? $"{months / 12:0} yr left" : $"{Math.Floor(months):0} mo left";
+}

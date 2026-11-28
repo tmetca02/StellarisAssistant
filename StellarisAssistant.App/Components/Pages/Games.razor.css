@@ -1,0 +1,35 @@
+﻿/* 1080p and 1440p landscape: board and chat side by side. Narrower windows and portrait monitors:
+   one column, board first. The board itself reflows to its own width. */
+.workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    gap: 16px;
+    align-items: start;
+}
+
+@media (max-width: 1180px), (orientation: portrait) {
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+}
+
+.board-host { min-width: 0; }
+
+.chat {
+    background: #111829;
+    border: 1px solid #24304A;
+    border-radius: 12px;
+    padding: 14px 16px;
+    position: sticky;
+    top: 0;
+}
+
+.empty { padding: 40px 0; max-width: 560px; }
+.empty h1 { margin-bottom: 8px; }
+
+.error {
+    margin-top: 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #2A1414;
+    border: 1px solid #6B2A2A;
+    color: #FCA5A5;
+}

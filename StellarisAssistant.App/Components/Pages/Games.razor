@@ -1,4 +1,69 @@
-@page "/"
+﻿@page "/"
+@implements IDisposable
+@inject BoardState BoardState
+@inject Microsoft.Extensions.Options.IOptionsMonitor<AssistantOptions> Options
 
-<h1>Games</h1>
-<p class="muted">Chat, sector board and alerts for the active game go here (Phases 1, 2, 4 and 5).</p>
+@* Chat beside the board on a wide side monitor; stacked (board first) on a narrow or portrait one. *@
+<div class="workspace">
+    <div class="board-host">
+        @if (BoardState.Board is { } board)
+        {
+            <SectorBoardView Board="board"
+                             IsBuilding="BoardState.IsBuilding"
+                             StatusNote="@StatusNote"
+                             OnRebuild="BoardState.RebuildAsync"
+                             OnLive="BoardState.ShowLiveAsync"
+                             OnPickDate="BoardState.ShowDateAsync" />
+        }
+        else if (BoardState.IsBuilding)
+        {
+            <p class="empty">Building the sector board…</p>
+        }
+        else
+        {
+            <div class="empty">
+                <h1>No game yet</h1>
+                <p class="muted">
+                    Save in Stellaris (or let it autosave) with the app open, and the sector board appears here.
+                    Saves are read from @SaveFolder.
+                </p>
+            </div>
+        }
+
+        @if (BoardState.Error is { } error)
+        {
+            <p class="error" role="alert">@error</p>
+        }
+    </div>
+
+    <aside class="chat" aria-label="Chat">
+        <h2>Chat</h2>
+        <p class="muted">The AI chat arrives in Phase 5. Everything on the board works without it.</p>
+    </aside>
+</div>
+
+@code {
+    private string SaveFolder => SaveWatcherService.ResolveFolder(Options.CurrentValue);
+
+    private string? StatusNote
+    {
+        get
+        {
+            var months = Math.Max(1, Options.CurrentValue.RebuildEveryMonths);
+            if (BoardState.Board is { IsHistorical: true })
+            {
+                return BoardState.LatestSaveDate is { } latest ? $"latest save {latest}" : null;
+            }
+
+            return BoardState.IsBehind
+                ? $"latest save {BoardState.LatestSaveDate} · rebuilds every {months} months"
+                : $"rebuilds every {months} months";
+        }
+    }
+
+    protected override void OnInitialized() => BoardState.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => BoardState.Changed -= OnChanged;
+}

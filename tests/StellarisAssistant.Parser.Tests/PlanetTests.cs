@@ -121,6 +121,7 @@ public class PlanetTests
     Assert.Equal(new[] { "miner", "technician" }, planet.Jobs.Select(j => j.Key));
     Assert.Equal(100, planet.VacantJobs);
     Assert.Equal(50, planet.Civilians);
+    Assert.Equal("Maintenance Drone", planet.IdleJob); // no cap, so not counted as vacant
     // Miners from the pop group working them; technicians from the game's job definitions.
     Assert.Equal(new[] { "Specialist", "Worker" }, planet.JobsByStratum.Select(s => s.Stratum));
     Assert.Equal("Miner", planet.JobPriorities["Worker"]);

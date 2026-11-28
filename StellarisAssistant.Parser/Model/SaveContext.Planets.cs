@@ -64,6 +64,11 @@ public sealed partial class SaveContext
     var (modifiers, meditation) = ReadModifiers(planet);
     var districts = ReadDistricts(colony);
     var (jobs, vacant, civilians, filledByJob) = ReadJobs(colony);
+    var idleJob = filledByJob
+      .Where(j => IdleJobs.Contains(j.Key))
+      .OrderByDescending(j => j.Value)
+      .Select(j => First("job_" + j.Key, j.Key))
+      .FirstOrDefault() ?? string.Empty;
     var produces = colony.Get("produces")?.NumericValues() ?? new Dictionary<string, double>();
     var lastMonth = colony.Get("last_month_growth_data");
     var designation = Translate(colony.Str("designation"));
@@ -100,6 +105,7 @@ public sealed partial class SaveContext
       Jobs = jobs,
       VacantJobs = vacant,
       Civilians = civilians,
+      IdleJob = idleJob,
       JobsByStratum = ReadJobsByStratum(colony),
       JobPriorities = ReadJobPriorities(colony),
       PopGroups = ReadPopGroups(colony),

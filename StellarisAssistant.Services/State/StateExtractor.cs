@@ -1,6 +1,5 @@
 ﻿using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using StellarisAssistant.Core;
 using StellarisAssistant.Parser.Model;
 using StellarisAssistant.Parser.Saves;
@@ -14,22 +13,13 @@ public sealed record ExtractedState(GameDate Date, string EmpireName, string Gam
 /// Builds the state document for a save from the parser's model. The layout is what deltas are
 /// computed over, so lists that change one item at a time are objects keyed by id (planets by colony,
 /// fleets, leaders...): a merge patch then carries only the items that changed. Lists replaced whole
-/// (traits, jobs) stay arrays. Property names are snake_case, so SQL reads naturally:
+/// (traits, jobs) stay arrays. Serialized with <see cref="StateJson.Options"/>: snake_case, so SQL reads naturally:
 /// <c>state -> 'planets' -> '123' ->> 'stability'</c>.
 /// </summary>
 public static class StateExtractor
 {
   /// <summary>Bump when the layout changes, so readers can tell old documents apart.</summary>
   public const int SchemaVersion = 1;
-
-  internal static readonly JsonSerializerOptions JsonOptions = new()
-  {
-    PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-    // Null means "remove" in a merge patch, so the state never holds null members.
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    // A NaN or infinity (a division by zero in a derived figure) can't be stored in jsonb as a number.
-    NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
-  };
 
   public static ExtractedState Extract(SaveContext context)
   {
@@ -125,7 +115,7 @@ public static class StateExtractor
     return new ExtractedState(date, empire.Name, save.VersionText, state, metrics);
   }
 
-  private static JsonNode? Node<T>(T value) => JsonSerializer.SerializeToNode(value, JsonOptions);
+  private static JsonNode? Node<T>(T value) => JsonSerializer.SerializeToNode(value, StateJson.Options);
 
   /// <summary>Items as an object keyed by id. A repeated id (shouldn't happen) gets a #2, #3 suffix rather than failing.</summary>
   private static JsonObject Keyed<T>(IEnumerable<T> items, Func<T, string> key)

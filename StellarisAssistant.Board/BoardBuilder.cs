@@ -1,0 +1,328 @@
+﻿using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using StellarisAssistant.Core;
+using StellarisAssistant.Parser.Model;
+
+namespace StellarisAssistant.Board;
+
+/// <summary>
+/// Builds the sector board from a stored state and the game's metrics rows. Deterministic: the same
+/// state always gives the same board, and nothing here asks an AI.
+/// </summary>
+public static class BoardBuilder
+{
+  /// <summary>The resources the economy section lists, in order.</summary>
+  public static IReadOnlyList<string> EconomyResources { get; } =
+    ["energy", "minerals", "food", "consumer_goods", "alloys", "unity", "influence", "trade"];
+
+  // Thresholds for planet flags.
+  internal const double CriticalStability = 30;
+  internal const double LowStability = 50;
+
+  /// <summary>What the board calls the colonies outside any sector (the save's "Unsectored" group).</summary>
+  public const string FrontierName = "Frontier";
+
+  // A known empire counts as a threat at half our military power, if it's also unfriendly.
+  internal const double ThreatRatio = 0.5;
+
+  /// <param name="state">A state document (current or rebuilt for a date).</param>
+  /// <param name="metrics">The game's metrics rows in date order; used for changes and the timeline.</param>
+  public static SectorBoard Build(long gameId, JsonObject state, IReadOnlyList<SnapshotMetrics> metrics, bool isHistorical)
+  {
+    var date = (string?)state["meta"]?["date"] ?? string.Empty;
+    var empire = Read<Empire>(state, "empire");
+    var budget = Read<Budget>(state, "budget");
+    var research = Read<Research>(state, "research");
+    var planets = ReadKeyed<Planet>(state, "planets");
+    var fleets = ReadKeyed<Fleet>(state, "fleets").Values.ToList();
+    var neighbors = ReadKeyed<Neighbor>(state, "neighbors").Values.ToList();
+    var deficits = Read<DeficitReport>(state, "deficits");
+
+    var previous = metrics.LastOrDefault(m => string.CompareOrdinal(m.GameDate, date) < 0);
+    var ourPower = fleets.Where(f => f.IsMilitary).Sum(f => f.MilitaryPower);
+
+    return new SectorBoard
+    {
+      GameId = gameId,
+      EmpireName = empire?.Name ?? (string?)state["meta"]?["name"] ?? "Unknown empire",
+      GameDate = date,
+      IsHistorical = isHistorical,
+      ComparedWith = previous?.GameDate,
+      Economy = BuildEconomy(budget, previous),
+      DeficitCharge = deficits?.EstimatedCharge ?? 0,
+      GameDeficitCharge = deficits?.GameCharge,
+      Research = BuildResearch(research, previous),
+      Military = BuildMilitary(state, empire, fleets, ourPower, previous),
+      Threats = BuildThreats(neighbors, ourPower),
+      Diplomacy = BuildDiplomacy(neighbors),
+      Sectors = BuildSectors(state, planets, deficits),
+      Colonies = planets.Count,
+      Pops = empire?.Pops ?? planets.Values.Sum(p => p.Pops),
+      Timeline = BuildTimeline(metrics, date),
+    };
+  }
+
+  // ---------------------------------------------------------------- Sections
+
+  private static List<EconomyLine> BuildEconomy(Budget? budget, SnapshotMetrics? previous) =>
+    EconomyResources
+      .Select(resource =>
+      {
+        var net = budget?.NetOf(resource) ?? 0;
+        var stockpile = budget?.StockpileOf(resource) ?? 0;
+        double? change = previous is null ? null : net - PreviousNet(previous, resource);
+        double? runway = net < 0 && stockpile > 0 ? stockpile / -net : null;
+        return new EconomyLine(resource, Resources.DisplayName(resource), stockpile, net, change, runway);
+      })
+      .ToList();
+
+  private static ResearchLine BuildResearch(Research? research, SnapshotMetrics? previous)
+  {
+    var monthly = research?.Monthly ?? new Dictionary<string, double>();
+    var physics = monthly.GetValueOrDefault("physics");
+    var society = monthly.GetValueOrDefault("society");
+    var engineering = monthly.GetValueOrDefault("engineering");
+    var total = physics + society + engineering;
+    double? change = previous is null
+      ? null
+      : total - (previous.PhysicsResearch + previous.SocietyResearch + previous.EngineeringResearch);
+    return new ResearchLine(total, change, physics, society, engineering);
+  }
+
+  private static MilitarySummary BuildMilitary(JsonObject state, Empire? empire, List<Fleet> fleets, double ourPower, SnapshotMetrics? previous)
+  {
+    var civilians = ReadKeyed<CivilianShip>(state, "civilian_ships").Values.ToList();
+    return new MilitarySummary(
+      fleets.Count(f => f.IsMilitary),
+      ourPower,
+      previous is null ? null : ourPower - previous.FleetPower,
+      empire?.NavalCapacityUsed ?? 0,
+      ReadKeyed<Starbase>(state, "starbases").Count,
+      civilians.Count,
+      civilians.Count(s => s.IsIdle),
+      civilians.Count(s => s.IsSurveying));
+  }
+
+  /// <summary>
+  /// Known empires, fallen empires and marauders at least half our military power that are also
+  /// unfriendly: a rival, a negative opinion of us, or a threat rating. Strongest first. Space fauna,
+  /// guardians, enclaves and caravaneers are left out: their opinion sits at a fixed default and they
+  /// don't act against us on their own. Only what the save's intel shows.
+  /// </summary>
+  private static List<ThreatLine> BuildThreats(List<Neighbor> neighbors, double ourPower) =>
+    neighbors
+      .Where(CanThreaten)
+      .Select(n => (Neighbor: n, Ratio: ourPower > 0 ? n.MilitaryPower / ourPower : n.MilitaryPower > 0 ? double.PositiveInfinity : 0))
+      .Where(t => t.Ratio >= ThreatRatio && ThreatReason(t.Neighbor) is not null)
+      .OrderByDescending(t => t.Ratio)
+      .Take(5)
+      .Select(t => new ThreatLine(
+        t.Neighbor.Name,
+        t.Neighbor.Type,
+        t.Neighbor.MilitaryPower,
+        t.Ratio,
+        Parser.Model.Diplomacy.CompareStrength(ourPower, t.Neighbor.MilitaryPower),
+        ThreatReason(t.Neighbor)!))
+      .ToList();
+
+  private static bool CanThreaten(Neighbor neighbor) =>
+    neighbor.IsRegularEmpire
+    || neighbor.Type.Contains("fallen", StringComparison.Ordinal)
+    || neighbor.Type.Contains("awakened", StringComparison.Ordinal)
+    || neighbor.Type.Contains("marauder", StringComparison.Ordinal);
+
+  private static string? ThreatReason(Neighbor neighbor)
+  {
+    var reasons = new List<string>();
+    if (IsRival(neighbor))
+    {
+      reasons.Add("Rival");
+    }
+
+    if (neighbor.Opinion < 0)
+    {
+      reasons.Add($"opinion of us {neighbor.Opinion.ToString("0", CultureInfo.InvariantCulture)}");
+    }
+
+    if (neighbor.Threat > 0)
+    {
+      reasons.Add($"threat {neighbor.Threat.ToString("0", CultureInfo.InvariantCulture)}");
+    }
+
+    return reasons.Count > 0 ? string.Join(", ", reasons) : null;
+  }
+
+  /// <summary>Regular and fallen empires: pacts and rivals first, then by their opinion of us.</summary>
+  private static List<DiplomacyLine> BuildDiplomacy(List<Neighbor> neighbors) =>
+    neighbors
+      .Where(n => n.IsRegularEmpire || n.Type.Contains("fallen", StringComparison.Ordinal))
+      .OrderByDescending(n => n.Agreements.Count > 0)
+      .ThenByDescending(n => n.Opinion)
+      .Select(n => new DiplomacyLine(n.Name, n.Type, n.Opinion, n.Agreements, IsRival(n), n.HasEmbassy))
+      .ToList();
+
+  private static List<SectorGroup> BuildSectors(JsonObject state, Dictionary<string, Planet> planets, DeficitReport? deficits)
+  {
+    var shortfalls = (deficits?.Planets ?? []).ToDictionary(d => d.ColonyId);
+    var sectors = ReadKeyed<Sector>(state, "sectors").Values.ToList();
+
+    var groups = new List<SectorGroup>();
+    var placed = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var sector in sectors)
+    {
+      var lines = sector.ColonyIds
+        .Where(planets.ContainsKey)
+        .Select(id => PlanetLineFor(planets[id], shortfalls.GetValueOrDefault(id)))
+        .ToList();
+      placed.UnionWith(sector.ColonyIds);
+      if (lines.Count > 0)
+      {
+        var name = sector.IsUnsectored ? FrontierName : sector.Name;
+        groups.Add(new SectorGroup(name, sector.Governor, sector.IsCore, Order(lines), sector.IsUnsectored));
+      }
+    }
+
+    // Colonies no sector lists (shouldn't happen, but never hide a planet).
+    var rest = planets.Values.Where(p => !placed.Contains(p.ColonyId)).Select(p => PlanetLineFor(p, shortfalls.GetValueOrDefault(p.ColonyId))).ToList();
+    if (rest.Count > 0)
+    {
+      groups.Add(new SectorGroup(FrontierName, string.Empty, false, Order(rest), IsFrontier: true));
+    }
+
+    // The core sector first, the frontier last, the rest by name.
+    return groups
+      .OrderByDescending(g => g.IsCore)
+      .ThenBy(g => g.IsFrontier)
+      .ThenBy(g => g.Name, StringComparer.CurrentCulture)
+      .ToList();
+
+    // Capital first, then the planets needing attention, then the biggest.
+    static List<PlanetLine> Order(List<PlanetLine> lines) =>
+      lines
+        .OrderByDescending(p => p.IsCapital)
+        .ThenByDescending(p => p.Flags.Count == 0 ? -1 : (int)p.Flags.Max(f => f.Severity))
+        .ThenByDescending(p => p.Pops)
+        .ToList();
+  }
+
+  private static PlanetLine PlanetLineFor(Planet planet, PlanetDeficit? deficit)
+  {
+    var flags = new List<BoardFlag>();
+    void Flag(FlagSeverity severity, string text) => flags.Add(new BoardFlag(severity, text, planet.Name));
+
+    if (planet.IsColonizing)
+    {
+      Flag(FlagSeverity.Info, "Colonizing");
+    }
+    else if (planet.Stability < CriticalStability)
+    {
+      Flag(FlagSeverity.Critical, $"Stability {Whole(planet.Stability)}");
+    }
+    else if (planet.Stability < LowStability)
+    {
+      Flag(FlagSeverity.Warning, $"Stability {Whole(planet.Stability)}");
+    }
+
+    if (planet.FreeAmenities < 0)
+    {
+      Flag(FlagSeverity.Warning, $"Amenities {Whole(planet.FreeAmenities)}");
+    }
+
+    if (planet.FreeHousing < 0)
+    {
+      Flag(FlagSeverity.Warning, $"Housing {Whole(planet.FreeHousing)}");
+    }
+
+    // Local shortfalls are normal under 4.6's deficit logistics, so they're information with their
+    // cost; the economy panel shows what they cost the empire in all.
+    if (deficit is { Shortfall.Count: > 0 })
+    {
+      var shorts = deficit.Shortfall
+        .Where(s => s.Value > 0)
+        .OrderByDescending(s => s.Value)
+        .Select(s => $"{Resources.DisplayName(s.Key).ToLowerInvariant()} {Compact(s.Value)}");
+      Flag(FlagSeverity.Info, $"Short of {string.Join(", ", shorts)} ({Signed(-deficit.Charge)} trade)");
+    }
+
+    return new PlanetLine(
+      planet.ColonyId,
+      planet.Name,
+      planet.Class,
+      planet.Size,
+      planet.Pops,
+      planet.Stability,
+      planet.FreeHousing,
+      planet.VacantJobs,
+      planet.Civilians,
+      planet.IdleJob.Length > 0 ? planet.IdleJob : "Idle",
+      planet.IsCapital,
+      flags.OrderByDescending(f => f.Severity).ToList());
+  }
+
+  /// <summary>One entry per year with a stored save, each scrubbing to that year's last save.</summary>
+  private static List<TimelineYear> BuildTimeline(IReadOnlyList<SnapshotMetrics> metrics, string shownDate)
+  {
+    var shownYear = YearOf(shownDate);
+    return metrics
+      .GroupBy(m => YearOf(m.GameDate))
+      .OrderBy(g => g.Key)
+      .Select(g => new TimelineYear(g.Key, g.Max(m => m.GameDate)!, g.Key == shownYear))
+      .ToList();
+  }
+
+  // ---------------------------------------------------------------- Helpers
+
+  /// <summary>Short, readable numbers for the board: 950, 12.5k, 1.2M.</summary>
+  public static string Compact(double value)
+  {
+    var magnitude = Math.Abs(value);
+    return magnitude switch
+    {
+      >= 1_000_000 => (value / 1_000_000).ToString("0.#", CultureInfo.InvariantCulture) + "M",
+      >= 10_000 => (value / 1_000).ToString("0", CultureInfo.InvariantCulture) + "k",
+      >= 1_000 => (value / 1_000).ToString("0.#", CultureInfo.InvariantCulture) + "k",
+      >= 100 => value.ToString("0", CultureInfo.InvariantCulture),
+      _ => value.ToString("0.#", CultureInfo.InvariantCulture),
+    };
+  }
+
+  /// <summary><see cref="Compact"/> with a sign: +12, −3.5 (a true minus sign).</summary>
+  public static string Signed(double value) =>
+    value switch
+    {
+      > 0 => "+" + Compact(value),
+      < 0 => "\u2212" + Compact(-value),
+      _ => "0",
+    };
+
+  private static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);
+
+  private static bool IsRival(Neighbor neighbor) =>
+    neighbor.Agreements.Any(a => a.Equals("Rivalry", StringComparison.OrdinalIgnoreCase));
+
+  private static double PreviousNet(SnapshotMetrics m, string resource) => resource switch
+  {
+    "energy" => m.EnergyNet,
+    "minerals" => m.MineralsNet,
+    "food" => m.FoodNet,
+    "consumer_goods" => m.ConsumerGoodsNet,
+    "alloys" => m.AlloysNet,
+    "unity" => m.UnityNet,
+    "influence" => m.InfluenceNet,
+    "trade" => m.TradeNet,
+    _ => 0,
+  };
+
+  private static int YearOf(string gameDate) =>
+    gameDate.Length >= 4 && int.TryParse(gameDate.AsSpan(0, 4), CultureInfo.InvariantCulture, out var year) ? year : 0;
+
+  private static T? Read<T>(JsonObject state, string section) where T : class =>
+    state[section] is JsonNode node ? node.Deserialize<T>(StateJson.Options) : null;
+
+  /// <summary>A section keyed by id. Missing (an older document) reads as empty.</summary>
+  private static Dictionary<string, T> ReadKeyed<T>(JsonObject state, string section) =>
+    state[section] is JsonObject node
+      ? node.Deserialize<Dictionary<string, T>>(StateJson.Options) ?? new Dictionary<string, T>()
+      : new Dictionary<string, T>();
+}
