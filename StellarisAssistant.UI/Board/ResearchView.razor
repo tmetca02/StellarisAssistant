@@ -1,0 +1,112 @@
+﻿@* Researched technologies by discipline and tier. The game's research screen lists them newest first
+   only; this answers "what have I got in tier 3 engineering?" at a glance. *@
+
+<div class="research">
+    <p class="muted small summary">
+        @Progress.Researched researched. Totals count every technology in the game files, including ones
+        this empire may never be offered.
+    </p>
+
+    <div class="areas">
+        @foreach (var area in Progress.Areas)
+        {
+            <section class="area-col" aria-labelledby="research-@area.Area">
+                <header class="area-head @area.Area">
+                    <h3 id="research-@area.Area">@area.Label</h3>
+                    <span class="area-count">@area.Researched researched</span>
+                    <dl class="area-stats">
+                        <dt>Monthly</dt>
+                        <dd>@BoardBuilder.Signed(area.Monthly)</dd>
+                        <dt>Stored</dt>
+                        <dd>@BoardBuilder.Compact(area.Stored)</dd>
+                    </dl>
+                    @if (area.Current is { } current)
+                    {
+                        <p class="current">Researching <strong>@current.Name</strong> · @BoardBuilder.Compact(current.Progress) points in</p>
+                    }
+                    else
+                    {
+                        <p class="current muted">Nothing queued</p>
+                    }
+                </header>
+
+                @foreach (var tier in area.Tiers)
+                {
+                    <div class="tier">
+                        <div class="tier-head">
+                            <h4>Tier @tier.Tier</h4>
+                            <span class="tier-count">@tier.Researched.Count of @tier.Total</span>
+                            <span class="bar" aria-hidden="true"><span style="width: @Percent(tier.Researched.Count, tier.Total)%"></span></span>
+                        </div>
+                        <ul class="techs" aria-label="Tier @tier.Tier technologies">
+                            @foreach (var tech in tier.Researched.Concat(tier.NotResearched))
+                            {
+                                @Tag(tech)
+                            }
+                        </ul>
+                    </div>
+                }
+
+                @if (area.Repeatables.Count > 0)
+                {
+                    var researched = area.Repeatables.Count(r => r.IsResearched);
+                    <div class="tier">
+                        <div class="tier-head">
+                            <h4>Repeatable</h4>
+                            <span class="tier-count">@researched of @area.Repeatables.Count started</span>
+                        </div>
+                        <ul class="techs" aria-label="Repeatable technologies">
+                            @foreach (var tech in area.Repeatables)
+                            {
+                                @Tag(tech)
+                            }
+                        </ul>
+                    </div>
+                }
+            </section>
+        }
+    </div>
+    <p class="muted small legend">
+        <span class="tech done">Researched</span>
+        <span class="tech todo">Not researched</span>
+        <span class="tech todo dangerous">Dangerous</span>
+        <span><span class="mark" aria-hidden="true">✦</span> rare</span>
+        <span><span class="badge arch" aria-hidden="true">A</span> Archaeostudies</span>
+    </p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ResearchProgress Progress { get; set; } = default!;
+
+    private static RenderFragment Tag(TechEntry tech) => __builder =>
+    {
+        <li class="tech @(tech.IsResearched ? "done" : "todo") @(tech.IsDangerous ? "dangerous" : "")"
+            title="@Title(tech)">
+            @if (tech.IsArchaeostudies)
+            {
+                <span class="badge arch" aria-hidden="true">A</span>
+            }
+            @tech.Name
+            @if (tech.IsRare)
+            {
+                <span class="mark" aria-hidden="true">✦</span>
+            }
+            <span class="visually-hidden">(@Title(tech))</span>
+        </li>
+    };
+
+    /// <summary>"Particles · Researched, dangerous": the category and status in words, for tooltips and screen readers.</summary>
+    private static string Title(TechEntry tech) =>
+        (tech.Category.Length > 0 ? tech.Category + " · " : string.Empty) + Status(tech);
+
+    private static string Status(TechEntry tech) => string.Join(", ", new[]
+    {
+        tech.IsResearched ? "Researched" : "Not researched",
+        tech.IsDangerous ? "dangerous" : null,
+        tech.IsRare ? "rare" : null,
+        tech.IsArchaeostudies ? "Archaeostudies" : null,
+    }.Where(s => s is not null));
+
+    private static string Percent(int part, int whole) =>
+        whole == 0 ? "0" : (100.0 * part / whole).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+}

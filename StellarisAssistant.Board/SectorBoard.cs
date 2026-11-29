@@ -26,6 +26,12 @@ public sealed record SectorBoard
   /// <summary>The game's own Planet Resource Deficit line, when the budget has one.</summary>
   public required double? GameDeficitCharge { get; init; }
   public required ResearchLine Research { get; init; }
+
+  /// <summary>Research per discipline as economy rows: monthly points, change, and stored points.</summary>
+  public required IReadOnlyList<EconomyLine> ResearchEconomy { get; init; }
+
+  /// <summary>Researched technologies by discipline and tier; null without the game's reference data.</summary>
+  public required ResearchProgress? ResearchProgress { get; init; }
   public required MilitarySummary Military { get; init; }
   public required IReadOnlyList<ThreatLine> Threats { get; init; }
   public required IReadOnlyList<DiplomacyLine> Diplomacy { get; init; }

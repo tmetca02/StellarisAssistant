@@ -1,4 +1,280 @@
-@page "/reference"
+﻿@page "/reference"
+@implements IDisposable
+@using System.Text.Json.Nodes
+@using StellarisAssistant.Core
+@using StellarisAssistant.Services.Reference
+@inject IReferenceService References
 
 <h1>Reference</h1>
-<p class="muted">Traits, civics and origins seeded from the game files go here (Phase 3).</p>
+<p class="muted">
+    Stellaris @References.GameVersion game data, read from the game files.
+    @if (_import is not null)
+    {
+        <span>@_import.ItemCount.ToString("N0") items, imported @_import.ImportedAt.ToLocalTime().ToString("g").</span>
+    }
+</p>
+
+<div class="search">
+    <label for="ref-search" class="visually-hidden">Search traits, civics, origins, ethics, authorities and technologies</label>
+    <input id="ref-search" type="search" placeholder="Search names, descriptions and keys, e.g. machine, research, shroud…" autocomplete="off"
+           value="@_query" @oninput="OnQuery" />
+    <div class="kinds" role="group" aria-label="Kind">
+        @foreach (var (kind, label) in Kinds)
+        {
+            <button type="button" class="chip" aria-pressed="@(_kind == kind ? "true" : "false")" @onclick="() => PickKind(kind)">@label</button>
+        }
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <p class="error" role="alert">@_error</p>
+}
+else if (_results is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_results.Count == 0)
+{
+    <p class="muted">Nothing matches@(string.IsNullOrWhiteSpace(_query) ? "" : $" \"{_query}\"").</p>
+}
+else
+{
+    <p class="muted small" role="status">@_results.Count@(_results.Count == CurrentLimit ? "+" : "") results</p>
+
+    @if (_kind == RefKind.Technology)
+    {
+        @* Technologies by discipline, then tier, as the research screen groups them. *@
+        @foreach (var area in _results.GroupBy(r => Text(r.Details["area"])).OrderBy(g => AreaOrder(g.Key)))
+        {
+            <section class="area" aria-labelledby="area-@area.Key">
+                <h2 id="area-@area.Key">@AreaLabel(area.Key) <span class="count">@area.Count()</span></h2>
+                @foreach (var tier in area.GroupBy(r => Number(r.Details["tier"])).OrderBy(g => g.Key))
+                {
+                    <h3 class="tier">Tier @tier.Key <span class="count">@tier.Count()</span></h3>
+                    <ul class="results">
+                        @foreach (var item in tier.OrderBy(r => r.Name))
+                        {
+                            @Card(item)
+                        }
+                    </ul>
+                }
+            </section>
+        }
+    }
+    else
+    {
+        <ul class="results">
+            @foreach (var item in _results)
+            {
+                @Card(item)
+            }
+        </ul>
+    }
+}
+
+@code {
+    private const int Limit = 100;
+    private const int TechnologyLimit = 1000; // every technology, so the tiers are complete
+    private const int EffectsShown = 3;
+
+    // Shown on their own (effects, requires) or not useful to a player.
+    private static readonly HashSet<string> HiddenDetails = ["effects", "requires", "prerequisites", "file", "playable"];
+
+    private static readonly (RefKind? Kind, string Label)[] Kinds =
+    [
+        (null, "All"), (RefKind.SpeciesTrait, "Traits"), (RefKind.Civic, "Civics"), (RefKind.Origin, "Origins"),
+        (RefKind.Ethic, "Ethics"), (RefKind.Authority, "Authorities"), (RefKind.Technology, "Technologies"),
+    ];
+
+    private readonly HashSet<long> _open = [];
+    private CancellationTokenSource? _typing;
+    private string _query = string.Empty;
+    private RefKind? _kind;
+    private IReadOnlyList<ReferenceSearchResult>? _results;
+    private ReferenceImportInfo? _import;
+    private string? _error;
+
+    private int CurrentLimit => _kind == RefKind.Technology ? TechnologyLimit : Limit;
+
+    private RenderFragment Card(ReferenceSearchResult item) => __builder =>
+    {
+        var open = _open.Contains(item.Id);
+        var effects = item.Details["effects"] as JsonArray ?? [];
+        var requires = item.Details["requires"] as JsonArray ?? [];
+        <li class="item">
+            <button type="button" class="item-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(item.Id)">
+                <span class="name">@item.Name</span>
+                @if (_kind != RefKind.Technology)
+                {
+                    <span class="tag">@KindLabel(item.Kind)</span>
+                }
+                @foreach (var fact in Facts(item))
+                {
+                    <span class="fact">@fact</span>
+                }
+            </button>
+            @if (!string.IsNullOrEmpty(item.Description))
+            {
+                <p class="desc @(open ? "" : "clamp")">@item.Description</p>
+            }
+            @if (effects.Count > 0)
+            {
+                <ul class="effects" aria-label="Effects">
+                    @foreach (var effect in open ? effects.AsEnumerable() : effects.Take(EffectsShown))
+                    {
+                        <li>@Text(effect)</li>
+                    }
+                </ul>
+                @if (!open && effects.Count > EffectsShown)
+                {
+                    <button type="button" class="more" @onclick="() => Toggle(item.Id)">and @(effects.Count - EffectsShown) more</button>
+                }
+            }
+            @if (requires.Count > 0)
+            {
+                <p class="requires small">Requires @string.Join(", ", requires.Select(Text))</p>
+            }
+            @if (open)
+            {
+                <dl class="details">
+                    <dt>Key</dt>
+                    <dd><code>@item.Key</code></dd>
+                    @foreach (var (name, value) in item.Details.Where(d => !HiddenDetails.Contains(d.Key)))
+                    {
+                        <dt>@Label(name)</dt>
+                        <dd>@Show(value)</dd>
+                    }
+                </dl>
+            }
+        </li>
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _import = await References.GetImportInfoAsync();
+        }
+        catch (Exception)
+        {
+            // Shown by the search below.
+        }
+
+        await SearchAsync(CancellationToken.None);
+    }
+
+    // Search as the user types, once they pause for a moment.
+    private async Task OnQuery(ChangeEventArgs e)
+    {
+        _query = e.Value?.ToString() ?? string.Empty;
+        _typing?.Cancel();
+        _typing = new CancellationTokenSource();
+        var token = _typing.Token;
+        try
+        {
+            await Task.Delay(200, token);
+            await SearchAsync(token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task PickKind(RefKind? kind)
+    {
+        _kind = kind;
+        await SearchAsync(CancellationToken.None);
+    }
+
+    private async Task SearchAsync(CancellationToken token)
+    {
+        try
+        {
+            _results = await References.SearchAsync(_query, _kind, CurrentLimit, cancellationToken: token);
+            _error = null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _error = $"Couldn't search the reference data: {ex.Message}";
+        }
+    }
+
+    private void Toggle(long id)
+    {
+        if (!_open.Remove(id))
+        {
+            _open.Add(id);
+        }
+    }
+
+    private static string KindLabel(RefKind kind) => kind switch
+    {
+        RefKind.SpeciesTrait => "Trait",
+        RefKind.Civic => "Civic",
+        RefKind.Origin => "Origin",
+        RefKind.Ethic => "Ethic",
+        RefKind.Authority => "Authority",
+        RefKind.Technology => "Technology",
+        _ => kind.ToString(),
+    };
+
+    /// <summary>The one or two facts worth seeing without opening an item.</summary>
+    private IEnumerable<string> Facts(ReferenceSearchResult item)
+    {
+        var d = item.Details;
+        switch (item.Kind)
+        {
+            case RefKind.SpeciesTrait or RefKind.Ethic when d["cost"] is { } cost:
+                yield return $"cost {cost}";
+                break;
+            case RefKind.Civic when d["cost"] is { } civicCost && Number(civicCost) != 1:
+                yield return $"cost {civicCost}";
+                break;
+            case RefKind.Technology:
+                if (_kind != RefKind.Technology)
+                {
+                    yield return $"{AreaLabel(Text(d["area"]))}, tier {Number(d["tier"])}";
+                }
+
+                if (d["cost"] is { } techCost)
+                {
+                    yield return $"{Number(techCost):N0} research";
+                }
+
+                if (d["is_rare"] is JsonValue rare && rare.TryGetValue(out bool isRare) && isRare)
+                {
+                    yield return "rare";
+                }
+
+                break;
+        }
+    }
+
+    private static int AreaOrder(string area) => area switch { "physics" => 0, "society" => 1, "engineering" => 2, _ => 3 };
+
+    private static string AreaLabel(string area) => area switch
+    {
+        "physics" => "Physics",
+        "society" => "Society",
+        "engineering" => "Engineering",
+        "" => "Other",
+        _ => StellarisAssistant.Parser.Localisation.LocalisationTable.Pretty(area),
+    };
+
+    private static string Text(JsonNode? value) => value?.ToString() ?? string.Empty;
+
+    private static double Number(JsonNode? value) =>
+        value is JsonValue v && v.TryGetValue(out double number) ? number : 0;
+
+    private static string Label(string key) => StellarisAssistant.Parser.Localisation.LocalisationTable.Pretty(key);
+
+    private static string Show(JsonNode? value) => value switch
+    {
+        null => "",
+        JsonArray list => string.Join(", ", list.Select(v => v?.ToString())),
+        _ => value.ToString(),
+    };
+
+    public void Dispose() => _typing?.Cancel();
+}

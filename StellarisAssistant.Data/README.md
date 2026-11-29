@@ -54,6 +54,23 @@ same order and in step.
 - **Remove a value:** not supported. Create a new type, convert the column with
   `USING col::text::new_type`, then drop the old type, all in one delta.
 
+## Reference data
+
+`Reference/<major.minor>/ref_items.jsonl` holds the game's traits, civics, origins, ethics,
+authorities and technologies for one game version: one JSON object per line, sorted, so a new
+version diffs readably. It's written by `StellarisAssistant.Seeder` from the game files and embedded
+in this assembly. On startup the app imports it into `ref_items` with `sp_import_ref_items`, but only
+when its SHA-256 differs from the last import (`ref_imports`).
+
+When a new game version ships, run the Seeder against it and commit the new file:
+
+```
+dotnet run --project StellarisAssistant.Seeder -- "D:\SteamLibrary\steamapps\common\Stellaris"
+```
+
+`ref_items.tsv` is a stored generated column (name weighted A, description B, key words C) with a GIN
+index; `fn_search_ref_items` matches every word as a prefix.
+
 ## Domains
 
 In-game dates use the domain `stellaris_date` (`Types/0003_stellaris_date.sql`): text in the save's

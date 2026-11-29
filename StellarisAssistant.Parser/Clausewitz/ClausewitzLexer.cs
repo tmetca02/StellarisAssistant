@@ -42,6 +42,8 @@ internal sealed class ClausewitzLexer(string text, int start, int end)
         _position++;
         return (TokenKind.Close, "}");
 
+      // ?= ("equals, if the scope exists") is the one operator that starts with '?'.
+      case '?' when _position + 1 < end && text[_position + 1] == '=':
       case '=' or '<' or '>' or '!':
       {
         var operatorStart = _position++;

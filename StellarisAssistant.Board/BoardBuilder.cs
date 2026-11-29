@@ -28,7 +28,13 @@ public static class BoardBuilder
 
   /// <param name="state">A state document (current or rebuilt for a date).</param>
   /// <param name="metrics">The game's metrics rows in date order; used for changes and the timeline.</param>
-  public static SectorBoard Build(long gameId, JsonObject state, IReadOnlyList<SnapshotMetrics> metrics, bool isHistorical)
+  /// <param name="technologies">Every technology in the game's reference data, for the research tab; empty leaves it out.</param>
+  public static SectorBoard Build(
+    long gameId,
+    JsonObject state,
+    IReadOnlyList<SnapshotMetrics> metrics,
+    bool isHistorical,
+    IReadOnlyList<TechCatalogEntry>? technologies = null)
   {
     var date = (string?)state["meta"]?["date"] ?? string.Empty;
     var empire = Read<Empire>(state, "empire");
@@ -53,6 +59,8 @@ public static class BoardBuilder
       DeficitCharge = deficits?.EstimatedCharge ?? 0,
       GameDeficitCharge = deficits?.GameCharge,
       Research = BuildResearch(research, previous),
+      ResearchEconomy = BuildResearchEconomy(research, previous),
+      ResearchProgress = technologies is { Count: > 0 } ? BuildResearchProgress(research, technologies) : null,
       Military = BuildMilitary(state, empire, fleets, ourPower, previous),
       Threats = BuildThreats(neighbors, ourPower),
       Diplomacy = BuildDiplomacy(neighbors),
@@ -88,6 +96,80 @@ public static class BoardBuilder
       ? null
       : total - (previous.PhysicsResearch + previous.SocietyResearch + previous.EngineeringResearch);
     return new ResearchLine(total, change, physics, society, engineering);
+  }
+
+  private static List<EconomyLine> BuildResearchEconomy(Research? research, SnapshotMetrics? previous) =>
+    ResearchAreas
+      .Select(area =>
+      {
+        var monthly = research?.Monthly.GetValueOrDefault(area.Area) ?? 0;
+        double? change = previous is null
+          ? null
+          : monthly - area.Area switch
+          {
+            "physics" => previous.PhysicsResearch,
+            "society" => previous.SocietyResearch,
+            _ => previous.EngineeringResearch,
+          };
+        return new EconomyLine(area.Area + "_research", area.Label, research?.Stored.GetValueOrDefault(area.Area) ?? 0, monthly, change, null);
+      })
+      .ToList();
+
+  private static readonly (string Area, string Label)[] ResearchAreas =
+    [("physics", "Physics"), ("society", "Society"), ("engineering", "Engineering")];
+
+  /// <summary>
+  /// Every technology in the catalog, placed by discipline and tier and marked researched or not.
+  /// Researched techs the catalog doesn't know (event or modded techs) are left out rather than guessed.
+  /// </summary>
+  private static ResearchProgress BuildResearchProgress(Research? research, IReadOnlyList<TechCatalogEntry> catalog)
+  {
+    // Starting technologies and tier 0 are the same for every empire: they'd only pad the view.
+    // Repeatables have no meaningful tier and are kept.
+    var technologies = catalog.Where(t => !t.IsStartTech && (t.Tier > 0 || t.IsRepeatable)).ToList();
+    var researched = (research?.CompletedKeys ?? []).ToHashSet(StringComparer.Ordinal);
+    var queues = research?.Queues ?? [];
+    var names = technologies.GroupBy(t => t.Key).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
+
+    var areas = ResearchAreas
+      .Select(area =>
+      {
+        var inArea = technologies.Where(t => t.Area == area.Area).ToList();
+        var current = queues.FirstOrDefault(q => q.Area == area.Area);
+
+        var tiers = inArea
+          .Where(t => !t.IsRepeatable)
+          .GroupBy(t => t.Tier)
+          .OrderBy(g => g.Key)
+          .Select(g => new ResearchTier(
+            g.Key,
+            g.Where(t => researched.Contains(t.Key)).Select(t => Entry(t, true)).OrderBy(e => e.Name, StringComparer.CurrentCulture).ToList(),
+            g.Where(t => !researched.Contains(t.Key)).Select(t => Entry(t, false)).OrderBy(e => e.Name, StringComparer.CurrentCulture).ToList()))
+          .ToList();
+
+        var repeatables = inArea
+          .Where(t => t.IsRepeatable)
+          .Select(t => Entry(t, researched.Contains(t.Key)))
+          .OrderByDescending(e => e.IsResearched)
+          .ThenBy(e => e.Name, StringComparer.CurrentCulture)
+          .ToList();
+
+        return new ResearchArea(
+          area.Area,
+          area.Label,
+          research?.Monthly.GetValueOrDefault(area.Area) ?? 0,
+          research?.Stored.GetValueOrDefault(area.Area) ?? 0,
+          current is null ? null : new CurrentResearch(names.GetValueOrDefault(current.Key, current.Name), current.Progress, current.Started),
+          tiers,
+          repeatables);
+      })
+      .ToList();
+
+    var known = technologies.Select(t => t.Key).ToHashSet(StringComparer.Ordinal);
+    return new ResearchProgress(areas, researched.Count(known.Contains));
+
+    static TechEntry Entry(TechCatalogEntry tech, bool isResearched) =>
+      new(tech.Key, tech.Name, tech.IsRare, isResearched, tech.IsDangerous, tech.IsArchaeostudies, tech.Category);
   }
 
   private static MilitarySummary BuildMilitary(JsonObject state, Empire? empire, List<Fleet> fleets, double ourPower, SnapshotMetrics? previous)

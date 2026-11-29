@@ -162,18 +162,18 @@ public static class ClausewitzParser
         var next = Peek();
         if (next.Kind == TokenKind.Operator)
         {
-          Read();
+          var (_, op) = Read();
           var (valueKind, valueText) = Read();
 
           if (valueKind == TokenKind.Open)
           {
-            nodes.Add(new ClausewitzNode(value, string.Empty, isBlock: true, ReadBlock()));
+            nodes.Add(new ClausewitzNode(value, string.Empty, isBlock: true, ReadBlock(), op));
             continue;
           }
 
           if (valueKind is TokenKind.EndOfFile or TokenKind.Close)
           {
-            nodes.Add(new ClausewitzNode(value, string.Empty, isBlock: false));
+            nodes.Add(new ClausewitzNode(value, string.Empty, isBlock: false, op: op));
             return nodes;
           }
 
@@ -181,11 +181,11 @@ public static class ClausewitzParser
           if (valueKind == TokenKind.Word && ColourSpaces.Contains(valueText) && Peek().Kind == TokenKind.Open)
           {
             Read();
-            nodes.Add(new ClausewitzNode(value, valueText, isBlock: true, ReadBlock()));
+            nodes.Add(new ClausewitzNode(value, valueText, isBlock: true, ReadBlock(), op));
             continue;
           }
 
-          nodes.Add(new ClausewitzNode(value, valueText, isBlock: false));
+          nodes.Add(new ClausewitzNode(value, valueText, isBlock: false, op: op));
           continue;
         }
 

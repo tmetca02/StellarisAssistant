@@ -10,6 +10,7 @@ namespace StellarisAssistant.Parser.Clausewitz;
 /// bare value    Key="",    Value="value"
 /// { ... }       Key="",    IsBlock
 /// key=rgb{...}  Key="key", Value="rgb", IsBlock (colour blocks keep their colour space)
+/// key > 3       Key="key", Value="3", Operator=">" (game files compare with &lt; &gt; &lt;= &gt;= != ?=)
 /// </code>
 /// Lookups never throw for missing data: they return null, an empty string, 0 or an empty list,
 /// because saves leave out anything at its default.
@@ -24,15 +25,19 @@ public sealed class ClausewitzNode
 
   private Dictionary<string, ClausewitzNode>? _index;
 
-  public ClausewitzNode(string key, string value, bool isBlock, List<ClausewitzNode>? children = null)
+  public ClausewitzNode(string key, string value, bool isBlock, List<ClausewitzNode>? children = null, string op = "=")
   {
     Key = key;
     Value = value;
     IsBlock = isBlock;
     Children = children ?? [];
+    Operator = op;
   }
 
   public string Key { get; internal set; }
+
+  /// <summary>The operator between key and value: "=" in saves; game files also compare (&lt; &gt; &lt;= &gt;= != ?=).</summary>
+  public string Operator { get; }
   public string Value { get; }
   public bool IsBlock { get; }
   public IReadOnlyList<ClausewitzNode> Children { get; }
@@ -133,5 +138,5 @@ public sealed class ClausewitzNode
   }
 
   public override string ToString() =>
-    IsBlock ? $"{Key}={(Value.Length > 0 ? Value : string.Empty)}{{ {Children.Count} }}" : $"{Key}={Value}";
+    IsBlock ? $"{Key}{Operator}{(Value.Length > 0 ? Value : string.Empty)}{{ {Children.Count} }}" : $"{Key}{Operator}{Value}";
 }

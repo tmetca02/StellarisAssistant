@@ -1,8 +1,10 @@
 ﻿using System.Threading.Channels;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StellarisAssistant.Database.Configuration;
+using StellarisAssistant.Services.Reference;
 
 namespace StellarisAssistant.App.Services;
 
@@ -15,6 +17,7 @@ namespace StellarisAssistant.App.Services;
 /// first, which both lets the swap happen and folds the two events a single file save often raises into one.
 /// </remarks>
 public sealed class DatabaseStartupService(
+    IServiceScopeFactory scopes,
     IOptionsMonitor<DatabaseOptions> options,
     DatabaseInitializer initializer,
     DatabaseReadiness readiness,
@@ -61,7 +64,29 @@ public sealed class DatabaseStartupService(
         }
     }
 
-    private Task InitializeAsync(CancellationToken stoppingToken) =>
+    private async Task InitializeAsync(CancellationToken stoppingToken)
+    {
         // Failures are logged and kept by the initializer; the app keeps running so the user can fix the settings.
-        initializer.InitializeAsync(options.CurrentValue, stoppingToken);
+        var result = await initializer.InitializeAsync(options.CurrentValue, stoppingToken);
+        if (!result.Succeeded)
+        {
+            return;
+        }
+
+        // Reference data for this release's game version, imported only when the shipped file changed
+        // (or into a database that doesn't have it yet, after a switch).
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var import = await scope.ServiceProvider.GetRequiredService<IReferenceService>().ImportIfChangedAsync(stoppingToken);
+            if (import.Imported)
+            {
+                logger.LogInformation("Imported {Count} reference items for Stellaris {Version}", import.ItemCount, import.GameVersion);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Importing the reference data failed");
+        }
+    }
 }

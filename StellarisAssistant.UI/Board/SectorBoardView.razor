@@ -37,6 +37,29 @@
         </p>
     }
 
+    <div class="tabs" role="tablist" aria-label="Board views">
+        <button type="button" role="tab" id="tab-overview" class="tab" aria-selected="@(_tab == Tab.Overview ? "true" : "false")"
+                aria-controls="panel-overview" @onclick="() => _tab = Tab.Overview">Overview</button>
+        <button type="button" role="tab" id="tab-research" class="tab" aria-selected="@(_tab == Tab.Research ? "true" : "false")"
+                aria-controls="panel-research" @onclick="() => _tab = Tab.Research">Research</button>
+    </div>
+
+    @if (_tab == Tab.Research)
+    {
+        <div role="tabpanel" id="panel-research" aria-labelledby="tab-research">
+            @if (Board.ResearchProgress is { } progress)
+            {
+                <ResearchView Progress="progress" />
+            }
+            else
+            {
+                <p class="muted">The research view needs the game's reference data, which hasn't been imported into this database yet.</p>
+            }
+        </div>
+    }
+    else
+    {
+    <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
     <div class="grid">
         <section class="panel" aria-labelledby="econ-h">
             <h3 id="econ-h">Economy · monthly</h3>
@@ -61,6 +84,26 @@
                         </tr>
                     }
                 </tbody>
+                <tbody>
+                    <tr class="group">
+                        <th scope="rowgroup" colspan="4">
+                            Research · @BoardBuilder.Compact(Board.Research.Total) a month
+                            @if (Board.Research.TotalChange is double rc)
+                            {
+                                <span class="delta @Tone(rc)">@BoardBuilder.Signed(rc)</span>
+                            }
+                        </th>
+                    </tr>
+                    @foreach (var line in Board.ResearchEconomy)
+                    {
+                        <tr>
+                            <th scope="row">@line.Label</th>
+                            <td class="num @Tone(line.Net)">@BoardBuilder.Signed(line.Net)</td>
+                            <td class="num muted">@(line.NetChange is double c ? BoardBuilder.Signed(c) : "–")</td>
+                            <td class="num">@BoardBuilder.Compact(line.Stockpile)</td>
+                        </tr>
+                    }
+                </tbody>
             </table>
             @if (Board.DeficitCharge > 0 || Board.GameDeficitCharge > 0)
             {
@@ -72,22 +115,6 @@
                     }
                 </p>
             }
-        </section>
-
-        <section class="panel" aria-labelledby="research-h">
-            <h3 id="research-h">Research · monthly</h3>
-            <p class="big">
-                @BoardBuilder.Compact(Board.Research.Total)
-                @if (Board.Research.TotalChange is double rc)
-                {
-                    <span class="delta @Tone(rc)">@BoardBuilder.Signed(rc)</span>
-                }
-            </p>
-            <dl class="pairs">
-                <dt>Physics</dt><dd>@BoardBuilder.Compact(Board.Research.Physics)</dd>
-                <dt>Society</dt><dd>@BoardBuilder.Compact(Board.Research.Society)</dd>
-                <dt>Engineering</dt><dd>@BoardBuilder.Compact(Board.Research.Engineering)</dd>
-            </dl>
         </section>
 
         <section class="panel" aria-labelledby="military-h">
@@ -224,6 +251,8 @@
             </div>
         </section>
     </div>
+    </div>
+    }
 
     @if (Board.Timeline.Count > 1)
     {
@@ -247,6 +276,13 @@
 
     private List<BoardFlag> _attention = [];
     private bool _showAllDiplomacy;
+    private Tab _tab = Tab.Overview;
+
+    private enum Tab
+    {
+        Overview,
+        Research,
+    }
 
     [Parameter, EditorRequired] public SectorBoard Board { get; set; } = default!;
 

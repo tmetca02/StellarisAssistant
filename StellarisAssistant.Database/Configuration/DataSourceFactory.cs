@@ -16,6 +16,7 @@ internal static class DataSourceFactory
     // Members map by snake_case name: GameStatus.Archived = 'archived'.
     builder.MapEnum<GameStatus>("game_status");
     builder.MapEnum<SnapshotKind>("snapshot_kind");
+    builder.MapEnum<RefKind>("ref_kind");
 
     return builder.Build();
   }

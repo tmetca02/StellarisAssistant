@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <!--
     The sqlproj equivalent: SQL scripts only, no C#.
     Every .sql file is embedded in the assembly; StellarisAssistant.Database runs them on startup.
@@ -16,6 +16,14 @@
     <None Remove="**\*.sql" />
     <EmbeddedResource Include="**\*.sql" Exclude="bin\**;obj\**"
                       LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!--
+    Game reference data, one file per supported game version, written by StellarisAssistant.Seeder:
+    Reference\<major.minor>\ref_items.jsonl. Imported into ref_items on startup when it changes.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Reference\**\*.jsonl" LogicalName="Reference\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

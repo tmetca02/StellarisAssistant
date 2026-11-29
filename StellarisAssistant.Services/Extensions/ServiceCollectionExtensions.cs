@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using StellarisAssistant.Services.Boards;
 using StellarisAssistant.Services.Games;
 using StellarisAssistant.Services.Ingestion;
+using StellarisAssistant.Services.Reference;
 using StellarisAssistant.Services.Snapshots;
 
 namespace StellarisAssistant.Services.Extensions;
@@ -24,6 +25,7 @@ public static class ServiceCollectionExtensions
     services.AddScoped<ISnapshotService, SnapshotService>();
     services.AddScoped<ISaveIngester, SaveIngester>();
     services.AddScoped<IBoardService, BoardService>();
+    services.AddScoped<IReferenceService, ReferenceService>();
     return services;
   }
 }
