@@ -27,7 +27,12 @@ BEGIN
         SET name        = EXCLUDED.name,
             description = EXCLUDED.description,
             details     = EXCLUDED.details,
-            definition  = EXCLUDED.definition
+            definition  = EXCLUDED.definition,
+            -- New wording, new meaning: embed it again. r.* is the row before the update.
+            embedding       = CASE WHEN (r.name, r.description) IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.description)
+                                   THEN NULL ELSE r.embedding END,
+            embedding_model = CASE WHEN (r.name, r.description) IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.description)
+                                   THEN NULL ELSE r.embedding_model END
         -- Leave unchanged rows alone (no dead tuples on a re-import of the same file).
         WHERE (r.name, r.description, r.details, r.definition)
               IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.description, EXCLUDED.details, EXCLUDED.definition);

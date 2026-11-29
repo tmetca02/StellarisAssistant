@@ -94,6 +94,97 @@ internal sealed class ReferenceService(IDatabaseFacade database) : IReferenceSer
     return results;
   }
 
+  public async Task<IReadOnlyList<ReferenceSearchResult>> SearchHybridAsync(
+    string query, float[]? queryEmbedding, string? model, RefKind? kind = null, int limit = 10, CancellationToken cancellationToken = default)
+  {
+    await using var command = database.CreateCommand("fn_search_ref_items_hybrid");
+    command.AddParameter("p_game_version", GameVersion);
+    command.AddParameter("p_query", query);
+    if (queryEmbedding is { Length: > 0 } && !string.IsNullOrWhiteSpace(model))
+    {
+      // pgvector's text format; the function casts it, so no vector type is needed on this side.
+      command.AddParameter("p_embedding", VectorText(queryEmbedding));
+      command.AddParameter("p_model", model);
+    }
+
+    if (kind is not null)
+    {
+      command.AddParameter("p_kind", kind.Value);
+    }
+
+    command.AddParameter("p_limit", limit);
+
+    var results = new List<ReferenceSearchResult>();
+    await using var reader = await database.ExecuteReaderAsync(command, cancellationToken);
+    while (await reader.ReadAsync(cancellationToken))
+    {
+      results.Add(new ReferenceSearchResult(
+        reader.GetInt64(0),
+        reader.GetFieldValue<RefKind>(1),
+        reader.GetString(2),
+        reader.GetString(3),
+        reader.GetString(4),
+        ParseObject(reader.GetString(5)),
+        reader.GetFloat(6),
+        reader.GetString(7)));
+    }
+
+    return results;
+  }
+
+  public async Task<IReadOnlyList<ReferenceTextToEmbed>> GetItemsToEmbedAsync(string model, int limit = 64, CancellationToken cancellationToken = default)
+  {
+    await using var command = database.CreateCommand("fn_get_ref_items_to_embed");
+    command.AddParameter("p_game_version", GameVersion);
+    command.AddParameter("p_model", model);
+    command.AddParameter("p_limit", limit);
+
+    var items = new List<ReferenceTextToEmbed>();
+    await using var reader = await database.ExecuteReaderAsync(command, cancellationToken);
+    while (await reader.ReadAsync(cancellationToken))
+    {
+      items.Add(new ReferenceTextToEmbed(reader.GetInt64(0), reader.GetString(1)));
+    }
+
+    return items;
+  }
+
+  public async Task SaveEmbeddingsAsync(string model, IReadOnlyList<(long Id, float[] Vector)> embeddings, CancellationToken cancellationToken = default)
+  {
+    if (embeddings.Count == 0)
+    {
+      return;
+    }
+
+    var items = new JsonArray(embeddings.Select(e => (JsonNode)new JsonObject
+    {
+      ["ref_item_id"] = e.Id,
+      ["embedding"] = new JsonArray(e.Vector.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray()),
+    }).ToArray());
+
+    using var document = JsonDocument.Parse(items.ToJsonString());
+    await using var command = database.CreateCommand("sp_save_ref_embeddings", CommandType.StoredProcedure);
+    command.AddParameter("p_model", model);
+    command.AddParameter("p_items", document);
+    await database.ExecuteNonQueryAsync(command, cancellationToken);
+  }
+
+  public async Task<ReferenceEmbeddingStatus> GetEmbeddingStatusAsync(string model, CancellationToken cancellationToken = default)
+  {
+    await using var command = database.CreateCommand("fn_get_ref_embedding_status");
+    command.AddParameter("p_game_version", GameVersion);
+    command.AddParameter("p_model", model);
+
+    await using var reader = await database.ExecuteReaderAsync(command, cancellationToken);
+    return await reader.ReadAsync(cancellationToken)
+      ? new ReferenceEmbeddingStatus(reader.GetInt32(0), reader.GetInt32(1))
+      : new ReferenceEmbeddingStatus(0, 0);
+  }
+
+  /// <summary>"[0.1,-0.2,...]": pgvector's input format, written culture-invariant.</summary>
+  internal static string VectorText(float[] vector) =>
+    "[" + string.Join(',', vector.Select(v => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture))) + "]";
+
   public async Task<ReferenceItem?> GetAsync(RefKind kind, string key, CancellationToken cancellationToken = default)
   {
     await using var command = database.CreateCommand("fn_get_ref_item");

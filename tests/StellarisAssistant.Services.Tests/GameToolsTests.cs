@@ -51,11 +51,13 @@ public class GameToolsTests
     JsonNode.Parse(StateExtractor.Extract(new SaveContext(SaveGame.FromText(Gamestate), LocalisationTable.Empty)).State.ToJsonString())!.AsObject();
 
   private readonly FakeMemories _memories = new();
+  private readonly FakeReferences _references = new();
+  private readonly FakeRules _rules = new();
 
   private GameTools Tools(IReadOnlyList<SnapshotMetrics>? metrics = null)
   {
     var snapshots = new FakeSnapshots(State, metrics ?? []);
-    return new GameTools(7, new FakeBoards(snapshots), snapshots, new FakeAlerts(), new FakeReferences(), new FakeChats(), _memories) { GameDate = "2261.06.01", ConversationId = 3 };
+    return new GameTools(7, new FakeBoards(snapshots), snapshots, new FakeAlerts(), _references, new FakeChats(), _memories, _rules) { GameDate = "2261.06.01", ConversationId = 3 };
   }
 
   [Fact]
@@ -113,6 +115,35 @@ public class GameToolsTests
   }
 
   [Fact]
+  public async Task Reference_search_uses_meaning_when_embeddings_are_set_up()
+  {
+    var embedded = new GameTools(7, null!, null!, null!, _references, null!, _memories, _rules) { Embedder = new FakeEmbedder([0.5f, 0.25f]) };
+
+    var results = await embedded.SearchReferenceAsync("which trait helps pops grow");
+
+    Assert.Equal("Fertile", Assert.Single(results).Name);
+    Assert.Equal(("which trait helps pops grow", "fake-embed", 2), _references.LastHybrid);
+  }
+
+  [Fact]
+  public async Task Reference_search_falls_back_to_words_when_the_embedding_server_fails()
+  {
+    var embedded = new GameTools(7, null!, null!, null!, _references, null!, _memories, _rules) { Embedder = new FakeEmbedder(null, fails: true) };
+
+    var results = await embedded.SearchReferenceAsync("which trait helps pops grow");
+
+    Assert.Equal("Fertile", Assert.Single(results).Name);
+    Assert.Equal(("which trait helps pops grow", null, 0), _references.LastHybrid); // any-word text search, no vector
+  }
+
+  [Fact]
+  public async Task Reference_search_uses_prefix_search_when_hybrid_finds_nothing()
+  {
+    // "rapid" alone: the fake's hybrid search finds nothing, so the prefix search answers.
+    Assert.Equal("Rapid Breeders", Assert.Single(await Tools().SearchReferenceAsync("rapid")).Name);
+  }
+
+  [Fact]
   public async Task Reference_search_rejects_unknown_kinds()
   {
     Assert.Single(await Tools().SearchReferenceAsync("rapid", "species_trait"));
@@ -159,7 +190,52 @@ public class GameToolsTests
     Assert.Equal((1L, 7L), _memories.Deleted[0]);
   }
 
+  [Fact]
+  public async Task Rule_proposals_are_parsed_and_scoped()
+  {
+    var proposed = await Tools().ProposeAlertRuleAsync("Low stability", "planet", "Stability", "<", 35, clearAt: 45, sustained: true, severity: "critical", rationale: "Asked for.");
+
+    var (gameId, forAllGames, definition) = _rules.Proposed[0];
+    Assert.Equal((7L, false), (gameId, forAllGames));
+    Assert.Equal(new AlertRuleDefinition(AlertRuleSubject.Planet, "stability", "<", 35, 45, true, AlertSeverity.Critical), definition);
+    Assert.Equal("Any colony's stability < 35 (clears at 45; must hold two saves running) · critical", proposed.Rule);
+    Assert.Equal("proposed", proposed.Status);
+
+    var trade = await Tools().ProposeAlertRuleAsync("Trade deficit", "empire", "deficit_charge", ">", 10, aggregate: "sum");
+    Assert.Equal(RuleAggregate.Sum, _rules.Proposed[1].Definition.Aggregate);
+    Assert.Equal("Empire: total of colonies' deficit_charge > 10 · warning", trade.Rule);
+
+    await Tools().ProposeAlertRuleAsync("Unrest spreading", "empire", "stability", ">=", 3, aggregate: "count", planetComparison: "<", planetThreshold: 40);
+    Assert.Equal((RuleAggregate.Count, "<", 40.0), (_rules.Proposed[2].Definition.Aggregate!.Value, _rules.Proposed[2].Definition.PlanetComparison!, _rules.Proposed[2].Definition.PlanetThreshold!.Value));
+
+    var share = await Tools().ProposeAlertRuleAsync("Deficits eat trade", "empire", "deficit_charge", ">", 25, aggregate: "sum", ofMetric: "Trade_Income");
+    Assert.Equal("trade_income", _rules.Proposed[3].Definition.Of);
+    Assert.Equal("Empire: total of colonies' deficit_charge as % of trade_income > 25% · warning", share.Rule);
+
+    await Assert.ThrowsAsync<ArgumentException>(() => Tools().ProposeAlertRuleAsync("x", "empire", "stability", "<", 1, aggregate: "median"));
+    await Assert.ThrowsAsync<ArgumentException>(() => Tools().ProposeAlertRuleAsync("x", "neighbor", "fleet_power", ">", 1));
+    await Assert.ThrowsAsync<ArgumentException>(() => Tools().ProposeAlertRuleAsync("x", "empire", "minerals_net", "<", -1, severity: "panic"));
+  }
+
   // ---------------------------------------------------------------- Fakes
+
+  private sealed class FakeRules : IAlertRuleService
+  {
+    public List<(long GameId, bool ForAllGames, AlertRuleDefinition Definition)> Proposed { get; } = [];
+
+    public Task<IReadOnlyList<AlertRule>> GetRulesAsync(long gameId, AlertRuleStatus? status = null, bool includeDismissed = false, CancellationToken cancellationToken = default) =>
+      Task.FromResult<IReadOnlyList<AlertRule>>([]);
+
+    public Task<AlertRule> ProposeAsync(long gameId, bool forAllGames, string name, AlertRuleDefinition definition, string rationale, long? conversationId, CancellationToken cancellationToken = default)
+    {
+      Proposed.Add((gameId, forAllGames, definition));
+      return Task.FromResult(new AlertRule(Proposed.Count, forAllGames ? null : gameId, AlertRuleSource.AI, name, definition, AlertRuleStatus.Proposed, rationale,
+        new AlertRuleDryRun(1, 0, 0, false, "fires on no colony at the latest save", "2261.06.01", "2261.06.01"), DateTimeOffset.UnixEpoch, null));
+    }
+
+    public Task SetStatusAsync(long alertRuleId, AlertRuleStatus status, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task DeleteAsync(long alertRuleId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+  }
 
   private sealed class FakeMemories : IAiMemoryService
   {
@@ -190,6 +266,7 @@ public class GameToolsTests
     public Task<IReadOnlyList<ChatEntry>> GetEntriesAsync(long conversationId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ChatEntry>>([]);
     public Task<IReadOnlyList<StoredChatMessage>> GetMessagesAsync(long conversationId, int limit = 200, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<StoredChatMessage>>([]);
     public Task DeleteAsync(long conversationId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task<IReadOnlyList<TokenUsage>> GetTokenUsageAsync(int months, string timeZone, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<TokenUsage>>([]);
 
     public Task<IReadOnlyList<ChatSearchHit>> SearchAsync(long gameId, string query, int limit = 10, CancellationToken cancellationToken = default) =>
       Task.FromResult<IReadOnlyList<ChatSearchHit>>(
@@ -252,5 +329,34 @@ public class GameToolsTests
       ]);
 
     public Task<ReferenceItem?> GetAsync(RefKind kind, string key, CancellationToken cancellationToken = default) => Task.FromResult<ReferenceItem?>(null);
+
+    /// <summary>The last hybrid search: query, model, vector length.</summary>
+    public (string Query, string? Model, int Dimensions)? LastHybrid { get; private set; }
+
+    // Questions ("which ...") find Fertile; anything else finds nothing, to exercise the fallback.
+    public Task<IReadOnlyList<ReferenceSearchResult>> SearchHybridAsync(
+      string query, float[]? queryEmbedding, string? model, RefKind? kind = null, int limit = 10, CancellationToken cancellationToken = default)
+    {
+      LastHybrid = (query, model, queryEmbedding?.Length ?? 0);
+      return Task.FromResult<IReadOnlyList<ReferenceSearchResult>>(query.StartsWith("which", StringComparison.Ordinal)
+        ? [new ReferenceSearchResult(2, RefKind.SpeciesTrait, "trait_fertile", "Fertile", "More pops.", new JsonObject(), 0.03, "both")]
+        : []);
+    }
+
+    public Task<IReadOnlyList<ReferenceTextToEmbed>> GetItemsToEmbedAsync(string model, int limit = 64, CancellationToken cancellationToken = default) =>
+      Task.FromResult<IReadOnlyList<ReferenceTextToEmbed>>([]);
+
+    public Task SaveEmbeddingsAsync(string model, IReadOnlyList<(long Id, float[] Vector)> embeddings, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task<ReferenceEmbeddingStatus> GetEmbeddingStatusAsync(string model, CancellationToken cancellationToken = default) =>
+      Task.FromResult(new ReferenceEmbeddingStatus(0, 0));
+  }
+
+  private sealed class FakeEmbedder(float[]? vector, bool fails = false) : IQueryEmbedder
+  {
+    public string? Model => "fake-embed";
+
+    public Task<float[]?> EmbedQueryAsync(string query, CancellationToken cancellationToken = default) =>
+      fails ? throw new HttpRequestException("embedding server down") : Task.FromResult(vector);
   }
 }

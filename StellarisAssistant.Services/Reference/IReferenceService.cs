@@ -24,6 +24,22 @@ public interface IReferenceService
   Task<IReadOnlyList<ReferenceSearchResult>> SearchAsync(
     string? query, RefKind? kind = null, int limit = 50, bool includeUnplayable = false, CancellationToken cancellationToken = default);
 
+  /// <summary>
+  /// Hybrid search: full-text matches on any of the query's words, fused with the items nearest
+  /// <paramref name="queryEmbedding"/> (made by <paramref name="model"/>). Without an embedding it's an
+  /// any-word full-text search. Made for questions ("which trait helps food") rather than names as typed.
+  /// </summary>
+  Task<IReadOnlyList<ReferenceSearchResult>> SearchHybridAsync(
+    string query, float[]? queryEmbedding, string? model, RefKind? kind = null, int limit = 10, CancellationToken cancellationToken = default);
+
+  /// <summary>The next items <paramref name="model"/> hasn't embedded, with the text to embed.</summary>
+  Task<IReadOnlyList<ReferenceTextToEmbed>> GetItemsToEmbedAsync(string model, int limit = 64, CancellationToken cancellationToken = default);
+
+  /// <summary>Stores embeddings made by <paramref name="model"/>, by item id.</summary>
+  Task SaveEmbeddingsAsync(string model, IReadOnlyList<(long Id, float[] Vector)> embeddings, CancellationToken cancellationToken = default);
+
+  Task<ReferenceEmbeddingStatus> GetEmbeddingStatusAsync(string model, CancellationToken cancellationToken = default);
+
   /// <summary>One item with its full definition, or null.</summary>
   Task<ReferenceItem?> GetAsync(RefKind kind, string key, CancellationToken cancellationToken = default);
 }

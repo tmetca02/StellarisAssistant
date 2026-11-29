@@ -1,0 +1,109 @@
+﻿@using StellarisAssistant.Core
+@using StellarisAssistant.Rules.AlertRules
+
+@* Alert rules, grouped by status: waiting for approval, active, off, dismissed. Stateless: the host
+   loads the rules and carries out the actions. *@
+<section class="rules" aria-label="Alert rules">
+    @if (Rules.Count == 0)
+    {
+        <p class="muted">
+            No alert rules yet. Ask the assistant in chat to warn you about something the built-in alerts don't
+            cover ("warn me when planet deficits cost more than a quarter of my trade income"): it drafts a rule,
+            tries it on this game's history, and it waits here for your approval.
+        </p>
+    }
+
+    @foreach (var group in Groups)
+    {
+        var rules = Rules.Where(r => r.Status == group.Status).ToList();
+        if (rules.Count == 0 || (group.Status == AlertRuleStatus.Dismissed && !_showDismissed))
+        {
+            continue;
+        }
+
+        <h2 class="group-h">@group.Heading <span class="muted small">@rules.Count</span></h2>
+        <ul class="rule-list">
+            @foreach (var rule in rules)
+            {
+                <li class="rule @rule.Status.ToString().ToLowerInvariant()">
+                    <div class="rule-title">
+                        <strong>@rule.Name</strong>
+                        <span class="muted small">@(rule.GameId is null ? "all games" : "this game") · @(rule.Source == AlertRuleSource.AI ? "drafted by the assistant" : "built in")</span>
+                    </div>
+                    <p class="rule-def">@RuleLogic.Describe(rule.Definition)</p>
+                    @if (rule.Rationale.Length > 0)
+                    {
+                        <p class="muted small">Why: @rule.Rationale</p>
+                    }
+                    @if (rule.Status == AlertRuleStatus.Proposed && rule.DryRun is { } run)
+                    {
+                        <p class="muted small">Tried on this game: @DryRunText(run)</p>
+                    }
+                    <div class="rule-actions">
+                        @switch (rule.Status)
+                        {
+                            case AlertRuleStatus.Proposed:
+                                <button type="button" class="btn primary" @onclick="() => OnSetStatus.InvokeAsync((rule, AlertRuleStatus.Active))">Approve</button>
+                                <button type="button" class="btn" @onclick="() => OnSetStatus.InvokeAsync((rule, AlertRuleStatus.Dismissed))">Dismiss</button>
+                                break;
+                            case AlertRuleStatus.Active:
+                                <button type="button" class="btn" @onclick="() => OnSetStatus.InvokeAsync((rule, AlertRuleStatus.Off))">Switch off</button>
+                                break;
+                            case AlertRuleStatus.Off:
+                                <button type="button" class="btn" @onclick="() => OnSetStatus.InvokeAsync((rule, AlertRuleStatus.Active))">Switch on</button>
+                                break;
+                        }
+
+                        @if (_confirmDelete == rule.AlertRuleId)
+                        {
+                            <button type="button" class="btn danger" @onclick="() => DeleteAsync(rule)">Delete this rule</button>
+                            <button type="button" class="btn" @onclick="() => _confirmDelete = null">Keep</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn subtle" @onclick="() => _confirmDelete = rule.AlertRuleId">Delete…</button>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (Rules.Any(r => r.Status == AlertRuleStatus.Dismissed))
+    {
+        <button type="button" class="link small" @onclick="() => _showDismissed = !_showDismissed">
+            @(_showDismissed ? "Hide dismissed rules" : $"Show {Rules.Count(r => r.Status == AlertRuleStatus.Dismissed)} dismissed")
+        </button>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AlertRule> Rules { get; set; } = [];
+
+    /// <summary>A rule and the status the player picked for it.</summary>
+    [Parameter] public EventCallback<(AlertRule Rule, AlertRuleStatus Status)> OnSetStatus { get; set; }
+
+    [Parameter] public EventCallback<AlertRule> OnDelete { get; set; }
+
+    private long? _confirmDelete;
+    private bool _showDismissed;
+
+    private static readonly (AlertRuleStatus Status, string Heading)[] Groups =
+    [
+        (AlertRuleStatus.Proposed, "Waiting for your approval"),
+        (AlertRuleStatus.Active, "Active"),
+        (AlertRuleStatus.Off, "Switched off"),
+        (AlertRuleStatus.Dismissed, "Dismissed"),
+    ];
+
+    private async Task DeleteAsync(AlertRule rule)
+    {
+        _confirmDelete = null;
+        await OnDelete.InvokeAsync(rule);
+    }
+
+    private static string DryRunText(AlertRuleDryRun run) =>
+        run.SavesChecked > 1
+            ? $"over {run.SavesChecked} saves it would have raised {run.Raises} alert{(run.Raises == 1 ? "" : "s")}{(run.FiresNow ? ", and fires now" : "")}. {run.Now}."
+            : $"{run.Now}.";
+}

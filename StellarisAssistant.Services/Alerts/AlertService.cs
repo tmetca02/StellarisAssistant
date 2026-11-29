@@ -6,6 +6,7 @@ using StellarisAssistant.Core;
 using StellarisAssistant.Database.Extensions;
 using StellarisAssistant.Database.Interfaces;
 using StellarisAssistant.Rules;
+using StellarisAssistant.Rules.AlertRules;
 using StellarisAssistant.Rules.Alerts;
 
 namespace StellarisAssistant.Services.Alerts;
@@ -23,9 +24,13 @@ internal sealed class AlertService(IDatabaseFacade database) : IAlertService
           .Select(a => a.Fingerprint)
           .ToHashSet(StringComparer.Ordinal);
 
+        // The player's approved rules run beside the built-in detectors.
+        await using var rulesCommand = AlertRuleService.RulesCommand(database, gameId, AlertRuleStatus.Active, includeDismissed: false);
+        var rules = await AlertRuleService.ReadRulesAsync(await transaction.ExecuteReaderAsync(rulesCommand, ct), ct);
+
         var view = new StateView(state);
         var context = new DetectionContext(view, previous is null ? null : new StateView(previous), live);
-        var candidates = AlertEngine.Detect(context);
+        var candidates = AlertEngine.Detect(context, AlertEngine.BuiltIn.Concat(rules.Select(r => new AlertRuleDetector(r))));
 
         using var document = JsonDocument.Parse(ToJson(candidates).ToJsonString());
         await using var apply = database.CreateCommand("sp_apply_alerts", CommandType.StoredProcedure);
@@ -78,6 +83,7 @@ internal sealed class AlertService(IDatabaseFacade database) : IAlertService
       ["title"] = c.Title,
       ["detail"] = c.Detail,
       ["evidence"] = c.Evidence.DeepClone(),
+      ["rule_id"] = c.RuleId,
     }).ToArray());
 
   private DbCommand AlertsCommand(long gameId, bool includeResolved, int limit)

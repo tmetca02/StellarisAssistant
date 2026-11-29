@@ -8,13 +8,15 @@ namespace StellarisAssistant.AI;
 /// <param name="NewMessages">The turn's model messages (the question, any tool calls and results, the
 /// reply), serialized for storage, so a reopened chat continues with the same context.</param>
 /// <param name="ToolsFailed">The provider rejected tool calling, so this reply was made without the game tools.</param>
+/// <param name="ModelId">The model that answered, as the provider reports it (null if it doesn't).</param>
 public sealed record ChatTurn(
   string Text,
   IReadOnlyList<ChatToolCall> ToolCalls,
   long? InputTokens,
   long? OutputTokens,
   bool ToolsFailed,
-  IReadOnlyList<StoredChatMessage> NewMessages);
+  IReadOnlyList<StoredChatMessage> NewMessages,
+  string? ModelId = null);
 
 /// <summary>
 /// One conversation's model history (tool calls and results included) and token totals. The chat
@@ -42,6 +44,12 @@ public sealed class ChatSession
     Trim();
   }
 
+  /// <summary>
+  /// The provider rejected the game tools once in this chat, so later questions go without them (chat
+  /// only) instead of failing and retrying every turn. A new chat or a reopened one tries tools again.
+  /// </summary>
+  public bool ToolsUnavailable { get; private set; }
+
   public long InputTokens { get; private set; }
   public long OutputTokens { get; private set; }
 
@@ -56,6 +64,11 @@ public sealed class ChatSession
 
     ChatResponse response;
     var toolsFailed = false;
+    if (ToolsUnavailable)
+    {
+      tools = null;
+    }
+
     try
     {
       try
@@ -68,6 +81,7 @@ public sealed class ChatSession
         // a failure that isn't about tools fails again here and reaches the caller.
         toolsFailed = true;
         response = await client.GetResponseAsync(_history, new ChatOptions(), cancellationToken);
+        ToolsUnavailable = true;
       }
     }
     catch
@@ -96,7 +110,7 @@ public sealed class ChatSession
       .ToList();
 
     var stored = new[] { question }.Concat(response.Messages).Select(Serialize).ToList();
-    return new ChatTurn(response.Text.Trim(), calls, response.Usage?.InputTokenCount, response.Usage?.OutputTokenCount, toolsFailed, stored);
+    return new ChatTurn(response.Text.Trim(), calls, response.Usage?.InputTokenCount, response.Usage?.OutputTokenCount, toolsFailed, stored, response.ModelId);
   }
 
   /// <summary>A message as JSON, in Microsoft.Extensions.AI's own format (typed contents with a $type).</summary>
@@ -162,6 +176,11 @@ public sealed class ChatSession
       playstyle, a plan or a decision, save it with remember (all_games for the player, this_game for
       this game's plans); when one changes, update_memory or forget_memory it. Don't save figures the
       tools can look up. To recall what was said in earlier chats, use search_past_chats.
+
+      When the player wants to be warned about something the built-in alerts don't cover, draft a rule
+      with propose_alert_rule. It is tried on the game's history and then waits for the player to
+      approve it in the Rules list beside the alerts: say what the dry run found, and never claim a
+      rule is active until they approve it.
       """);
 
     prompt.AppendLine().AppendLine();

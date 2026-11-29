@@ -45,6 +45,28 @@ internal sealed class ChatHistoryService(IDatabaseFacade database) : IChatHistor
     return Convert.ToInt64(await database.ExecuteScalarAsync(command, cancellationToken));
   }
 
+  public async Task<IReadOnlyList<TokenUsage>> GetTokenUsageAsync(int months, string timeZone, CancellationToken cancellationToken = default)
+  {
+    await using var command = database.CreateCommand("fn_get_token_usage");
+    command.AddParameter("p_months", months);
+    command.AddParameter("p_time_zone", timeZone);
+
+    var usage = new List<TokenUsage>();
+    await using var reader = await database.ExecuteReaderAsync(command, cancellationToken);
+    while (await reader.ReadAsync(cancellationToken))
+    {
+      usage.Add(new TokenUsage(
+        reader.GetFieldValue<DateOnly>(0),
+        reader.IsDBNull(1) ? null : reader.GetString(1),
+        reader.GetInt64(2),
+        reader.GetInt64(3),
+        reader.GetInt32(4),
+        reader.GetBoolean(5)));
+    }
+
+    return usage;
+  }
+
   public async Task AppendTurnAsync(
     long conversationId,
     IReadOnlyList<ChatEntry> entries,
@@ -147,6 +169,7 @@ internal sealed class ChatHistoryService(IDatabaseFacade database) : IChatHistor
       }).ToArray()),
       ["input_tokens"] = e.InputTokens,
       ["output_tokens"] = e.OutputTokens,
+      ["model"] = e.Model,
       ["game_date"] = e.GameDate,
     }).ToArray());
 

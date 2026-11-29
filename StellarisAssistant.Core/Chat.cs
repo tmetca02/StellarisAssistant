@@ -27,7 +27,17 @@ public sealed record ChatEntry(
   IReadOnlyList<ChatToolCall> ToolCalls,
   long? InputTokens = null,
   long? OutputTokens = null,
-  string? GameDate = null);
+  string? GameDate = null,
+  string? Model = null);
+
+/// <summary>
+/// Chat tokens in one calendar month, for one model or (<see cref="IsTotal"/>, Model null) all of them.
+/// Row of <c>fn_get_token_usage</c>.
+/// </summary>
+public sealed record TokenUsage(DateOnly Month, string? Model, long InputTokens, long OutputTokens, int Replies, bool IsTotal)
+{
+  public long Tokens => InputTokens + OutputTokens;
+}
 
 /// <summary>A saved chat. Row of <c>fn_get_chat_conversations</c>.</summary>
 public sealed record ChatConversation(

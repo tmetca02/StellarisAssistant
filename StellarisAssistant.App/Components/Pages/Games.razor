@@ -1,142 +1,124 @@
 ﻿@page "/"
 @implements IDisposable
+@using Microsoft.Extensions.DependencyInjection
+@using StellarisAssistant.Core
 @inject BoardState BoardState
-@inject AlertState AlertState
-@inject LayoutPreferences Layout
+@inject NavigationManager Navigation
+@inject IServiceScopeFactory Scopes
 @inject Microsoft.Extensions.Options.IOptionsMonitor<AssistantOptions> Options
 
-@* Chat beside the board on a wide side monitor; stacked (board first) on a narrow or portrait one. *@
-<div class="workspace" style="--side-width: @(Layout.SideWidth)px">
-    <div class="board-host">
-        @if (BoardState.Board is { } board)
-        {
-            <SectorBoardView Board="board"
-                             IsBuilding="BoardState.IsBuilding"
-                             StatusNote="@StatusNote"
-                             OnRebuild="BoardState.RebuildAsync"
-                             OnLive="BoardState.ShowLiveAsync"
-                             OnPickDate="BoardState.ShowDateAsync" />
-        }
-        else if (BoardState.IsBuilding)
-        {
-            <p class="empty">Building the sector board…</p>
-        }
-        else
-        {
-            <div class="empty">
-                <h1>No game yet</h1>
-                <p class="muted">
-                    Save in Stellaris (or let it autosave) with the app open, and the sector board appears here.
-                    Saves are read from @SaveFolder.
-                </p>
-            </div>
-        }
+<h1>Games</h1>
+<p class="muted intro">
+    Every game the assistant has recorded, most recently played first. Open one to see its board, alerts, rules
+    and chat. When Stellaris saves while you're here, that game's board opens on its own.
+</p>
 
-        @if (BoardState.Error is { } error)
-        {
-            <p class="error" role="alert">@error</p>
-        }
-    </div>
-
-    @* Drag (or focus and use the arrow keys) to resize the right column. *@
-    <div class="splitter @(_dragging ? "dragging" : "")" role="separator" tabindex="0"
-         aria-orientation="vertical" aria-label="Resize the alerts and chat column"
-         aria-valuemin="@LayoutPreferences.MinSideWidth" aria-valuemax="@LayoutPreferences.MaxSideWidth" aria-valuenow="@Layout.SideWidth"
-         title="Drag to resize · double-click to reset"
-         @onpointerdown="StartDrag" @onkeydown="OnSplitterKey" @ondblclick="() => Layout.SetSideWidthAsync(LayoutPreferences.DefaultSideWidth)"></div>
-
-    <div class="side">
-        @if (BoardState.GameId is not null)
-        {
-            <AlertsPanel Alerts="AlertState.Alerts"
-                         IncludeResolved="AlertState.IncludeResolved"
-                         Error="@AlertState.Error"
-                         OnAcknowledge="a => AlertState.AcknowledgeAsync(a.AlertId)"
-                         OnSnooze="a => AlertState.SnoozeAsync(a.AlertId, 12)"
-                         OnReopen="a => AlertState.ReopenAsync(a.AlertId)"
-                         OnShowResolved="AlertState.ShowResolvedAsync" />
-        }
-
-        <ChatPanel />
-    </div>
-</div>
-
-@if (_dragging)
+@if (_error is { } error)
 {
-    @* Covers the page while dragging, so the pointer is tracked even over the board or the chat. *@
-    <div class="drag-capture" @onpointermove="Drag" @onpointerup="EndDrag" @onpointerleave="EndDrag"></div>
+    <p class="error" role="alert">@error</p>
+}
+
+@if (_games is null)
+{
+    <p class="muted">Loading games…</p>
+}
+else if (_games.Count == 0)
+{
+    <div class="empty">
+        <h2>No games recorded yet</h2>
+        <p class="muted">Save in Stellaris (or let it autosave) with the app open, and the game appears here. Saves are read from @SaveFolder.</p>
+    </div>
+}
+else
+{
+    <ul class="games" aria-label="Recorded games">
+        @foreach (var game in _games)
+        {
+            var shown = game.GameId == BoardState.GameId;
+            var playing = game.GameId == BoardState.LiveGameId;
+            <li class="game @(shown ? "shown" : "")">
+                <button type="button" class="open" @onclick="() => OpenAsync(game.GameId)"
+                        aria-current="@(shown ? "true" : null)">
+                    <span class="name">
+                        @game.EmpireName
+                        @if (playing)
+                        {
+                            <span class="tag live">Playing</span>
+                        }
+                        @if (shown)
+                        {
+                            <span class="tag">On the board</span>
+                        }
+                        @if (game.Status == GameStatus.Archived)
+                        {
+                            <span class="tag muted-tag">Archived</span>
+                        }
+                    </span>
+                    <span class="facts">
+                        <span>@Span(game)</span>
+                        <span>@game.SaveCount save@(game.SaveCount == 1 ? "" : "s")</span>
+                        <span>Last played @game.UpdatedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm")</span>
+                        <span>v@(game.GameVersion)</span>
+                        <span class="folder">@game.SaveFolder</span>
+                    </span>
+                </button>
+            </li>
+        }
+    </ul>
 }
 
 @code {
+    private IReadOnlyList<GameSummary>? _games;
+    private string? _error;
+    private string? _seenLiveSave;
+
     private string SaveFolder => SaveWatcherService.ResolveFolder(Options.CurrentValue);
 
-    private string? StatusNote
-    {
-        get
-        {
-            var months = Math.Max(1, Options.CurrentValue.RebuildEveryMonths);
-            if (BoardState.Board is { IsHistorical: true })
-            {
-                return BoardState.LatestSaveDate is { } latest ? $"latest save {latest}" : null;
-            }
+    private static string Span(GameSummary game) => game.LatestGameDate is { } latest
+        ? game.FirstGameDate == latest ? latest : $"{game.FirstGameDate} – {latest}"
+        : "No saves stored yet";
 
-            return BoardState.IsBehind
-                ? $"latest save {BoardState.LatestSaveDate} · rebuilds every {months} months"
-                : $"rebuilds every {months} months";
+    private async Task OpenAsync(long gameId)
+    {
+        // Selecting shows the board's building state at once; the build finishes on the board page.
+        var selecting = BoardState.SelectGameAsync(gameId);
+        Navigation.NavigateTo("board");
+        await selecting;
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            await using var scope = Scopes.CreateAsyncScope();
+            _games = await scope.ServiceProvider.GetRequiredService<StellarisAssistant.Services.Games.IGameService>().GetSummariesAsync();
+            _error = null;
+        }
+        catch (Exception)
+        {
+            _games ??= [];
+            _error = "Couldn't load the recorded games. Is the database running?";
         }
     }
 
-    private bool _dragging;
-    private double _dragStartX;
-    private int _dragStartWidth;
-
-    private void StartDrag(PointerEventArgs e)
+    // Each save changes its game's dates and count (or adds a new game): refresh the list.
+    private void OnChanged() => _ = InvokeAsync(async () =>
     {
-        _dragging = true;
-        _dragStartX = e.ClientX;
-        _dragStartWidth = Layout.SideWidth;
-    }
-
-    // The column is on the right: dragging the edge left makes it wider.
-    private void Drag(PointerEventArgs e)
-    {
-        if (_dragging)
+        if (BoardState.LiveSaveDate != _seenLiveSave)
         {
-            Layout.PreviewSideWidth(_dragStartWidth + (int)Math.Round(_dragStartX - e.ClientX));
+            _seenLiveSave = BoardState.LiveSaveDate;
+            await LoadAsync();
         }
-    }
 
-    private async Task EndDrag()
-    {
-        if (_dragging)
-        {
-            _dragging = false;
-            await Layout.SaveAsync();
-        }
-    }
-
-    private Task OnSplitterKey(KeyboardEventArgs e) => e.Key switch
-    {
-        "ArrowLeft" => Layout.SetSideWidthAsync(Layout.SideWidth + (e.ShiftKey ? 80 : 20)),
-        "ArrowRight" => Layout.SetSideWidthAsync(Layout.SideWidth - (e.ShiftKey ? 80 : 20)),
-        "Home" => Layout.SetSideWidthAsync(LayoutPreferences.DefaultSideWidth),
-        _ => Task.CompletedTask,
-    };
+        StateHasChanged();
+    });
 
     protected override async Task OnInitializedAsync()
     {
+        _seenLiveSave = BoardState.LiveSaveDate;
         BoardState.Changed += OnChanged;
-        AlertState.Changed += OnChanged;
-        Layout.Changed += OnChanged;
-        await AlertState.ReloadAsync();
+        await LoadAsync();
     }
 
-    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
-
-    public void Dispose()
-    {
-        BoardState.Changed -= OnChanged;
-        AlertState.Changed -= OnChanged;
-        Layout.Changed -= OnChanged;
-    }
+    public void Dispose() => BoardState.Changed -= OnChanged;
 }

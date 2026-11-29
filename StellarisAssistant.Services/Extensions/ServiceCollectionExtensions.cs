@@ -29,6 +29,7 @@ public static class ServiceCollectionExtensions
     services.AddScoped<IBoardService, BoardService>();
     services.AddScoped<IReferenceService, ReferenceService>();
     services.AddScoped<IAlertService, AlertService>();
+    services.AddScoped<IAlertRuleService, AlertRuleService>();
     services.AddScoped<IChatHistoryService, ChatHistoryService>();
     services.AddScoped<IAiMemoryService, AiMemoryService>();
     return services;

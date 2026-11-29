@@ -11,8 +11,9 @@ using StellarisAssistant.Services.Ingestion;
 namespace StellarisAssistant.App.Services;
 
 /// <summary>
-/// The board the app is showing, shared by every view (and later the tablet page). Follows the most
-/// recently saved game. After each save it rebuilds, at most once every N in-game months
+/// The board the app is showing, shared by every view (and later the tablet page). Nothing is shown
+/// until the player picks a game on the Games page or a save arrives; a save opens that game's board
+/// unless the player has deliberately picked a different one. After each save it rebuilds, at most once every N in-game months
 /// (Assistant:RebuildEveryMonths); Rebuild forces it. Picking a year shows that point in history
 /// until Live is picked again; saves keep arriving meanwhile, and Live shows the newest.
 /// </summary>
@@ -29,7 +30,17 @@ public sealed class BoardState(
     /// <summary>The board shown, or null before any save has been stored.</summary>
     public SectorBoard? Board { get; private set; }
 
+    /// <summary>The game shown. Alerts, chat and rules follow it.</summary>
     public long? GameId { get; private set; }
+
+    /// <summary>The game that saved most recently: the one being played.</summary>
+    public long? LiveGameId { get; private set; }
+
+    /// <summary>The live game's newest save, which may be a different game from the one shown.</summary>
+    public string? LiveSaveDate { get; private set; }
+
+    /// <summary>The player picked a game other than the live one: new saves of the live game don't switch the board.</summary>
+    public bool IsPinned { get; private set; }
 
     /// <summary>The newest stored save of the game followed, which can be ahead of the board between rebuilds.</summary>
     public string? LatestSaveDate { get; private set; }
@@ -46,38 +57,19 @@ public sealed class BoardState(
     /// <summary>Raised whenever anything above changes. May fire on any thread.</summary>
     public event Action? Changed;
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// A save brought a game onto the board: the first save of a game this session, or a save from a
+    /// different game than the one shown. The layout uses it to leave the Games page for the board.
+    /// May fire on any thread.
+    /// </summary>
+    public event Action<long>? LiveGameOpened;
+
+    public Task StartAsync(CancellationToken cancellationToken)
     {
         _stopping = new CancellationTokenSource();
         events.SaveIngested += OnSaveIngested;
 
-        // Show the most recently active game straight away, without waiting for the next save.
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await database.WaitAsync(_stopping.Token);
-                await using var scope = scopes.CreateAsyncScope();
-                var latest = (await scope.ServiceProvider.GetRequiredService<IGameService>().GetGamesAsync(cancellationToken: _stopping.Token))
-                    .FirstOrDefault();
-                if (latest is not null && GameId is null)
-                {
-                    GameId = latest.GameId;
-                    await BuildAsync(null, _stopping.Token);
-                    LatestSaveDate = Board?.GameDate;
-                    Notify();
-                }
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Couldn't load the last game's board at startup");
-            }
-        }, cancellationToken);
-
-        await Task.CompletedTask;
+        return Task.CompletedTask;
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
@@ -86,6 +78,32 @@ public sealed class BoardState(
         _stopping?.Cancel();
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// Shows another recorded game (its latest stored state). Picking a game other than the live one
+    /// pins it, so the live game's saves don't switch the board back; picking the live one follows it again.
+    /// </summary>
+    public async Task SelectGameAsync(long gameId)
+    {
+        if (gameId == GameId)
+        {
+            return;
+        }
+
+        GameId = gameId;
+        IsPinned = LiveGameId is { } live && gameId != live;
+        Board = null;
+        LatestSaveDate = IsPinned ? null : LiveSaveDate;
+        LatestSaveAt = null;
+        Notify();
+
+        await BuildAsync(null, _stopping?.Token ?? CancellationToken.None);
+        LatestSaveDate ??= Board?.GameDate;
+        Notify();
+    }
+
+    /// <summary>Back to the game being played.</summary>
+    public Task FollowLiveAsync() => LiveGameId is { } live ? SelectGameAsync(live) : Task.CompletedTask;
 
     /// <summary>Rebuilds the live board now, whatever the interval says.</summary>
     public Task RebuildAsync() => BuildAsync(null, _stopping?.Token ?? CancellationToken.None);
@@ -103,8 +121,20 @@ public sealed class BoardState(
             return;
         }
 
+        var newlyLive = LiveGameId != gameId;
+        LiveGameId = gameId;
+        LiveSaveDate = result.GameDate;
+
+        // Looking at another game: keep showing it, and let the page offer the way back.
+        if (IsPinned && GameId != gameId)
+        {
+            Notify();
+            return;
+        }
+
         var switched = GameId != gameId;
         GameId = gameId;
+        IsPinned = false;
         LatestSaveDate = result.GameDate;
         LatestSaveAt = DateTimeOffset.Now;
 
@@ -119,6 +149,11 @@ public sealed class BoardState(
         else
         {
             Notify();
+        }
+
+        if (switched || newlyLive)
+        {
+            LiveGameOpened?.Invoke(gameId);
         }
     }
 

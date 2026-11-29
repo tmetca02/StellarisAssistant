@@ -20,6 +20,7 @@ public sealed class StateView(JsonObject state)
   private List<War>? _wars;
   private List<SystemClaim>? _claims;
   private DeficitReport? _deficits;
+  private Research? _research;
   private bool _deficitsRead;
 
   public JsonObject Document { get; } = state;
@@ -34,6 +35,11 @@ public sealed class StateView(JsonObject state)
   /// <summary>Met countries, filtered to what our intel shows.</summary>
   public IReadOnlyList<KnownNeighbor> Neighbors =>
     _neighbors ??= IntelFilter.Apply(ReadKeyed<Neighbor>("neighbors").Values).ToList();
+
+  public Research? Research => _research ??= Read<Research>("research");
+
+  /// <summary>Willpower Ideological Strength; null without an adopted ideology.</summary>
+  public double? IdeologyStrength => (double?)Document["ideology_state"]?["strength"];
 
   public IReadOnlyList<War> Wars => _wars ??= ReadKeyed<War>("wars").Values.ToList();
   public IReadOnlyList<SystemClaim> Claims => _claims ??= ReadKeyed<SystemClaim>("claims").Values.ToList();

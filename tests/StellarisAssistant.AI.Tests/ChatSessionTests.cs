@@ -40,6 +40,56 @@ public class ChatSessionTests
   }
 
   [Fact]
+  public async Task After_the_tools_are_rejected_the_chat_continues_without_them()
+  {
+    var client = new RejectsToolsClient();
+    var tools = new List<AITool> { AIFunctionFactory.Create(() => "[]", "get_planets") };
+    var session = new ChatSession("prompt");
+
+    var first = await session.SendAsync(client, "How are my planets?", tools);
+    Assert.True(first.ToolsFailed);
+    Assert.Equal("answer", first.Text);
+    Assert.Equal("test-model", first.ModelId);
+    Assert.True(session.ToolsUnavailable);
+
+    // The next question doesn't offer the tools at all: one request, not a rejected one and a retry.
+    var second = await session.SendAsync(client, "And my fleets?", tools);
+    Assert.False(second.ToolsFailed);
+    Assert.Equal(3, client.Requests);
+    Assert.Equal(30, session.InputTokens);
+  }
+
+  /// <summary>A server that fails any request offering tools, and answers the rest.</summary>
+  private sealed class RejectsToolsClient : IChatClient
+  {
+    public int Requests { get; private set; }
+
+    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+      Requests++;
+      if (options?.Tools is { Count: > 0 })
+      {
+        throw new InvalidOperationException("tools are not supported by this model");
+      }
+
+      return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "answer"))
+      {
+        ModelId = "test-model",
+        Usage = new UsageDetails { InputTokenCount = 15, OutputTokenCount = 5 },
+      });
+    }
+
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+      throw new NotSupportedException();
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+    public void Dispose()
+    {
+    }
+  }
+
+  [Fact]
   public void The_prompt_lists_memories_with_their_ids_and_scope()
   {
     var prompt = ChatSession.SystemPromptFor("Iribot Link", "2230.01.01",

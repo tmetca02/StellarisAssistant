@@ -99,3 +99,7 @@ input:focus-visible, .btn:focus-visible { outline: 2px solid #5EEAD4; outline-of
 .md ::deep th, .md ::deep td { border: 1px solid #24304A; padding: 4px 6px; text-align: left; vertical-align: top; }
 .md ::deep th { background: #172036; color: #C9D2E3; font-weight: 600; }
 .md ::deep tr:nth-child(even) td { background: #0F1629; }
+
+/* The monthly budget: amber from 80%, red once it's used up. */
+.near { color: #FBBF24; }
+.over { color: #FCA5A5; }

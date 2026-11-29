@@ -31,6 +31,9 @@ public sealed class SettingsModel
     public string AiEndpoint { get; set; } = string.Empty;
     public string AiModel { get; set; } = string.Empty;
     public int AiMaxOutputTokens { get; set; } = 2048;
+
+    /// <summary>Chat tokens a month, 0 for no limit.</summary>
+    public long AiMonthlyTokenBudget { get; set; }
     public string AiEmbeddingEndpoint { get; set; } = string.Empty;
     public string AiEmbeddingModel { get; set; } = string.Empty;
 
@@ -100,6 +103,7 @@ public sealed class SettingsService(
             AiEndpoint = ai.CurrentValue.Endpoint,
             AiModel = ai.CurrentValue.Model,
             AiMaxOutputTokens = ai.CurrentValue.MaxOutputTokens,
+            AiMonthlyTokenBudget = ai.CurrentValue.MonthlyTokenBudget,
             AiEmbeddingEndpoint = ai.CurrentValue.EmbeddingEndpoint,
             AiEmbeddingModel = ai.CurrentValue.EmbeddingModel,
         };
@@ -175,6 +179,11 @@ public sealed class SettingsService(
             if (model.AiMaxOutputTokens is < 16 or > 64000)
             {
                 problems.Add("AI: the reply limit is 16 to 64,000 tokens.");
+            }
+
+            if (model.AiMonthlyTokenBudget < 0)
+            {
+                problems.Add("AI: the monthly token budget can't be negative (0 means no limit).");
             }
 
             if (model.AiEmbeddingEndpoint.Trim().Length > 0 && !Uri.TryCreate(model.AiEmbeddingEndpoint.Trim(), UriKind.Absolute, out _))
@@ -279,6 +288,7 @@ public sealed class SettingsService(
                 aiSection["Endpoint"] = aiOptions.Endpoint;
                 aiSection["Model"] = aiOptions.Model;
                 aiSection["MaxOutputTokens"] = aiOptions.MaxOutputTokens;
+                aiSection["MonthlyTokenBudget"] = aiOptions.MonthlyTokenBudget;
                 aiSection["EmbeddingEndpoint"] = aiOptions.EmbeddingEndpoint;
                 aiSection["EmbeddingModel"] = aiOptions.EmbeddingModel;
                 aiSection.Remove("ApiKey");
@@ -332,6 +342,7 @@ public sealed class SettingsService(
         Endpoint = model.AiProvider == AiProvider.OpenAICompatible ? model.AiEndpoint.Trim() : string.Empty,
         Model = model.AiModel.Trim(),
         MaxOutputTokens = model.AiMaxOutputTokens,
+        MonthlyTokenBudget = model.AiMonthlyTokenBudget,
         EmbeddingEndpoint = model.AiEmbeddingEndpoint.Trim(),
         EmbeddingModel = model.AiEmbeddingModel.Trim(),
     };

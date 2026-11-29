@@ -1,4 +1,5 @@
--- Alerts raised by the detectors (and, later, approved alert rules). C#: StellarisAssistant.Core.Alert.
+-- Alerts raised by the detectors and by approved alert rules (rule_id; its foreign key is added by
+-- Deltas/0002_alerts_add_rule_id.sql, since alert_rules is created after this table). C#: StellarisAssistant.Core.Alert.
 -- The fingerprint names what an alert is about ('runway:minerals', 'stability:<colony>'): while it's
 -- unresolved, each later save updates the same row; when a save no longer reports it, it resolves.
 -- Dates are in-game: raised_at and updated_at are the saves that first and last reported it.
@@ -19,6 +20,7 @@ CREATE TABLE IF NOT EXISTS alerts
     resolved_at     stellaris_date,
     snoozed_until   stellaris_date,
     acknowledged_at timestamptz,
+    rule_id         bigint,
 
     CONSTRAINT alerts_resolved_check CHECK ((status = 'resolved') = (resolved_at IS NOT NULL)),
     CONSTRAINT alerts_snoozed_check  CHECK ((status = 'snoozed') = (snoozed_until IS NOT NULL))

@@ -24,5 +24,9 @@ public static class AgentTools
     AIFunctionFactory.Create((Func<long, string, CancellationToken, Task<MemoryNote>>)tools.UpdateMemoryAsync, "update_memory"),
     AIFunctionFactory.Create((Func<long, CancellationToken, Task<string>>)tools.ForgetMemoryAsync, "forget_memory"),
     AIFunctionFactory.Create((Func<string?, CancellationToken, Task<IReadOnlyList<MemoryNote>>>)tools.RecallMemoriesAsync, "recall_memories"),
+    AIFunctionFactory.Create(
+      (Func<string, string, string, string, double, double?, bool, string, string?, string, string, string?, string?, double?, string?, CancellationToken, Task<ProposedRule>>)tools.ProposeAlertRuleAsync,
+      "propose_alert_rule"),
+    AIFunctionFactory.Create((Func<CancellationToken, Task<IReadOnlyList<ProposedRule>>>)tools.ListAlertRulesAsync, "list_alert_rules"),
   ];
 }

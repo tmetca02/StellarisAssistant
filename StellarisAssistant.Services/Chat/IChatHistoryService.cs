@@ -27,6 +27,12 @@ public interface IChatHistoryService
 
   Task DeleteAsync(long conversationId, CancellationToken cancellationToken = default);
 
+  /// <summary>
+  /// Chat tokens per calendar month (in <paramref name="timeZone"/>, an IANA id) and model, across every
+  /// game, for the last <paramref name="months"/> months, with a total row per month.
+  /// </summary>
+  Task<IReadOnlyList<TokenUsage>> GetTokenUsageAsync(int months, string timeZone, CancellationToken cancellationToken = default);
+
   /// <summary>Questions and replies in a game's saved chats that match every word of the query.</summary>
   Task<IReadOnlyList<ChatSearchHit>> SearchAsync(long gameId, string query, int limit = 10, CancellationToken cancellationToken = default);
 }

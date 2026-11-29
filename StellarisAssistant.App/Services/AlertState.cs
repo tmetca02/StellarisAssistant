@@ -25,6 +25,23 @@ public sealed class AlertState(
 
     public IReadOnlyList<Alert> Alerts { get; private set; } = [];
 
+    /// <summary>The followed game's alert rules: proposed (waiting for approval), active and off.</summary>
+    public IReadOnlyList<AlertRule> Rules { get; private set; } = [];
+
+    public int ProposedRuleCount => Rules.Count(r => r.Status == AlertRuleStatus.Proposed);
+
+    /// <summary>Unresolved alerts (open, acknowledged, snoozed): the board shows its Alerts tab while there are any.</summary>
+    public int ToReviewCount => Alerts.Count(a => a.Status != AlertStatus.Resolved);
+
+    /// <summary>Goes up each time something asks for the Alerts tab (the top bar's badge), so the board can switch to it.</summary>
+    public int ShowAlertsRequests { get; private set; }
+
+    public void RequestShowAlerts()
+    {
+        ShowAlertsRequests++;
+        Changed?.Invoke();
+    }
+
     /// <summary>Open alerts: what the badge counts. Acknowledged ones stay listed but aren't counted.</summary>
     public int OpenCount => Alerts.Count(a => a.Status == AlertStatus.Open);
 
@@ -61,6 +78,39 @@ public sealed class AlertState(
 
     public Task ReopenAsync(long alertId) => ActAsync(service => service.ReopenAsync(alertId));
 
+    public async Task DeleteRuleAsync(long ruleId)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IAlertRuleService>().DeleteAsync(ruleId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Couldn't delete alert rule {RuleId}", ruleId);
+            Error = "Couldn't delete the rule. See the log for details.";
+        }
+
+        await ReloadAsync();
+    }
+
+    /// <summary>Approve, switch off, switch on or dismiss a rule. An approved rule runs from the next save.</summary>
+    public async Task SetRuleStatusAsync(long ruleId, AlertRuleStatus status)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IAlertRuleService>().SetStatusAsync(ruleId, status);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Couldn't change alert rule {RuleId}", ruleId);
+            Error = "Couldn't change the rule. See the log for details.";
+        }
+
+        await ReloadAsync();
+    }
+
     /// <summary>Snoozes for a number of in-game months from the latest save.</summary>
     public Task SnoozeAsync(long alertId, int months)
     {
@@ -86,6 +136,7 @@ public sealed class AlertState(
             await using var scope = scopes.CreateAsyncScope();
             Alerts = await scope.ServiceProvider.GetRequiredService<IAlertService>()
                 .GetAlertsAsync(gameId, _includeResolved, limit: _includeResolved ? 200 : 1000);
+            Rules = await scope.ServiceProvider.GetRequiredService<IAlertRuleService>().GetRulesAsync(gameId, includeDismissed: true);
             _loadedGameId = gameId;
             Error = null;
         }

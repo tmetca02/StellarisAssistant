@@ -4,7 +4,12 @@
 -- tsv is a stored generated column, so the search index never drifts from the text: the name weighs
 -- most (A), then the description (B), then the key's words (C, 'simple' so "auth_machine" stays as is).
 -- Generated columns need IMMUTABLE expressions, hence the explicit regconfig casts.
--- The embedding column for hybrid search arrives with Phase 5, as a delta.
+-- embedding is the item's meaning as a vector (pgvector), for hybrid search (fn_search_ref_items_hybrid).
+-- It has no fixed dimension because the model is the player's choice (nomic-embed-text gives 768,
+-- text-embedding-3-small 1536); embedding_model says which model made it, and only vectors from the
+-- same model are ever compared. Without a dimension there's no HNSW index, and none is needed: one
+-- version's few thousand items are scanned exactly in milliseconds. A re-import that changes an item's
+-- name or description clears its embedding, so it's embedded again.
 CREATE TABLE IF NOT EXISTS ref_items
 (
     ref_item_id  bigint   GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -17,6 +22,8 @@ CREATE TABLE IF NOT EXISTS ref_items
     details      jsonb    NOT NULL DEFAULT '{}',
     -- The full definition as ClausewitzJson entries, for the rules engine. Null for technologies.
     definition   jsonb,
+    embedding       vector,
+    embedding_model text,
     tsv          tsvector GENERATED ALWAYS AS
     (
         setweight(to_tsvector('english'::regconfig, name), 'A')

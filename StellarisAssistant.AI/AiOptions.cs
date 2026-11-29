@@ -49,6 +49,12 @@ public sealed class AiOptions
   /// <summary>Filled from Credential Manager: the key for the embedding server (the chat key when it's the same server).</summary>
   public string EmbeddingApiKey { get; set; } = string.Empty;
 
+  /// <summary>
+  /// Most chat tokens (in plus out, every game and model) to use in a calendar month; 0 for no limit.
+  /// Once reached, chat stops until next month or until it's raised. A reply already under way finishes.
+  /// </summary>
+  public long MonthlyTokenBudget { get; set; }
+
   public bool IsEnabled => Provider != AiProvider.None;
 
   /// <summary>The server embeddings go to, or null when embeddings aren't set up.</summary>

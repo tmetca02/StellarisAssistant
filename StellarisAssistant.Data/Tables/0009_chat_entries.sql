@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS chat_entries
     tool_calls      jsonb           NOT NULL DEFAULT '[]'::jsonb,
     input_tokens    bigint,
     output_tokens   bigint,
+    -- The model that wrote a reply, for usage by model (fn_get_token_usage). Null on other entries.
+    model           text,
     game_date       stellaris_date,
     created_at      timestamptz     NOT NULL DEFAULT now(),
     tsv             tsvector        GENERATED ALWAYS AS (to_tsvector('english', text)) STORED,
@@ -19,3 +21,5 @@ CREATE TABLE IF NOT EXISTS chat_entries
 );
 
 CREATE INDEX IF NOT EXISTS chat_entries_tsv_idx ON chat_entries USING gin (tsv);
+-- Usage reads replies by time: a partial index holds only the rows that carry tokens.
+CREATE INDEX IF NOT EXISTS chat_entries_usage_idx ON chat_entries (created_at) WHERE input_tokens IS NOT NULL OR output_tokens IS NOT NULL;

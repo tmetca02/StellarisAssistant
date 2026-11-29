@@ -1,0 +1,39 @@
+﻿@page "/rules"
+@implements IDisposable
+@inject AlertState AlertState
+@inject BoardState BoardState
+
+<h1>Alert rules</h1>
+<p class="muted intro">
+    Rules the assistant drafted for @(BoardState.Board?.EmpireName ?? "this game"), and the ones for every game. A proposed rule
+    only runs once you approve it; switching one off resolves its alerts at the next save. The built-in alerts
+    (stockpile runway, stability, amenities, idle pops, deficits, claims, wars, rival fleets) always run.
+</p>
+
+@if (BoardState.GameId is null)
+{
+    <p class="muted">Rules are kept per game: they appear once a game has been saved.</p>
+}
+else
+{
+    @if (AlertState.Error is { } error)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+
+    <AlertRulesPanel Rules="AlertState.Rules"
+                     OnSetStatus="change => AlertState.SetRuleStatusAsync(change.Rule.AlertRuleId, change.Status)"
+                     OnDelete="rule => AlertState.DeleteRuleAsync(rule.AlertRuleId)" />
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        AlertState.Changed += OnChanged;
+        await AlertState.ReloadAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => AlertState.Changed -= OnChanged;
+}

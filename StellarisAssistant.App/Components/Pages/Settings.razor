@@ -8,7 +8,10 @@
 @inject FolderPicker Folders
 @inject IGameDataProvider GameData
 @inject DatabaseInitializer Initializer
+@implements IDisposable
 @inject StellarisAssistant.Services.Chat.IAiMemoryService Memories
+@inject StellarisAssistant.Services.Chat.IChatHistoryService ChatHistory
+@inject ReferenceEmbeddingService Embeddings
 
 <h1>Settings</h1>
 
@@ -185,6 +188,11 @@
                     <label for="ai-max">Reply limit (tokens)</label>
                     <input id="ai-max" type="number" min="16" max="64000" @bind="_model.AiMaxOutputTokens" @bind:event="oninput" />
                 </div>
+                <div>
+                    <label for="ai-budget">Monthly token budget</label>
+                    <input id="ai-budget" type="number" min="0" step="100000" @bind="_model.AiMonthlyTokenBudget" @bind:event="oninput" aria-describedby="ai-budget-hint" />
+                    <p class="hint" id="ai-budget-hint">Tokens in and out across every chat in a calendar month; 0 for no limit. Chat stops once it's reached.</p>
+                </div>
                 <div class="span">
                     <label for="ai-key">API key</label>
                     <input id="ai-key" type="password" autocomplete="new-password" @bind="_model.AiApiKey" @bind:event="oninput"
@@ -214,6 +222,28 @@
                 }
             </div>
             <p class="hint">Leave the model blank to skip embeddings: reference search then uses full-text matching only.@(_model.AiProvider == AiProvider.Anthropic ? " Anthropic has no embeddings, so they come from a separate OpenAI-compatible server." : "")</p>
+            @if (Embeddings.Progress is { Model: { } embeddingModel } progress)
+            {
+                <p class="@(progress.Error is null ? "hint" : "bad")" role="status">
+                    @if (progress.Error is { } embeddingError)
+                    {
+                        <span>Embedding the reference data with @embeddingModel stopped at @progress.Embedded.ToString("N0") of @progress.Total.ToString("N0"): @embeddingError</span>
+                        <button type="button" class="btn small" @onclick="Embeddings.RetryNow">Try again</button>
+                    }
+                    else if (progress.Total == 0)
+                    {
+                        <span>Waiting for the reference data to be imported.</span>
+                    }
+                    else if (progress.IsComplete)
+                    {
+                        <span>Reference data embedded with @embeddingModel (@progress.Total.ToString("N0") items): the AI searches it by meaning as well as words.</span>
+                    }
+                    else
+                    {
+                        <span>Embedding the reference data with @embeddingModel: @progress.Embedded.ToString("N0") of @progress.Total.ToString("N0").</span>
+                    }
+                </p>
+            }
 
             <div class="row actions">
                 <button type="button" class="btn" @onclick="TestAiAsync" disabled="@_busy">Test AI connection</button>
@@ -235,6 +265,44 @@
                     }
                 </ul>
             }
+        }
+    </section>
+
+    <section class="card" aria-labelledby="usage-h">
+        <h2 id="usage-h">Token usage</h2>
+        <p class="hint">Chat tokens per calendar month and model, across every game, as the providers reported them. Replies from before models were recorded show as "(not recorded)".</p>
+        @if (_usageError is { } usageError)
+        {
+            <p class="bad" role="alert">@usageError</p>
+        }
+        else if (_usage is null)
+        {
+            <p class="muted">Loading…</p>
+        }
+        else if (_usage.Count == 0)
+        {
+            <p class="muted">No chat replies in the last six months.</p>
+        }
+        else
+        {
+            <table class="usage">
+                <thead>
+                    <tr><th scope="col">Month</th><th scope="col">Model</th><th scope="col" class="num">In</th><th scope="col" class="num">Out</th><th scope="col" class="num">Total</th><th scope="col" class="num">Replies</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _usage)
+                    {
+                        <tr class="@(row.IsTotal ? "total" : "")">
+                            <td>@(row.IsTotal ? row.Month.ToString("MMMM yyyy") : "")</td>
+                            <td>@(row.IsTotal ? "All models" : row.Model)</td>
+                            <td class="num">@row.InputTokens.ToString("N0")</td>
+                            <td class="num">@row.OutputTokens.ToString("N0")</td>
+                            <td class="num">@row.Tokens.ToString("N0")@(row.IsTotal && IsThisMonth(row) && _model.AiMonthlyTokenBudget > 0 ? $" of {_model.AiMonthlyTokenBudget:N0}" : "")</td>
+                            <td class="num">@row.Replies.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
         }
     </section>
 
@@ -362,6 +430,31 @@
         }
     }
 
+    private IReadOnlyList<StellarisAssistant.Core.TokenUsage>? _usage;
+    private string? _usageError;
+
+    // The function returns each month's per-model rows, then its total; the table shows the total first.
+    private async Task LoadUsageAsync()
+    {
+        try
+        {
+            var rows = await ChatHistory.GetTokenUsageAsync(6, ChatState.TimeZoneId());
+            _usage = rows.GroupBy(r => r.Month).SelectMany(g => g.OrderByDescending(r => r.IsTotal)).ToList();
+            _usageError = null;
+        }
+        catch (Exception ex)
+        {
+            _usageError = $"Couldn't load the usage: {ex.Message}";
+        }
+    }
+
+    private static bool IsThisMonth(StellarisAssistant.Core.TokenUsage row) =>
+        row.Month.Year == DateTime.Now.Year && row.Month.Month == DateTime.Now.Month;
+
+    private void OnEmbeddingsChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Embeddings.Changed -= OnEmbeddingsChanged;
+
     private async Task LoadMemoriesAsync()
     {
         try
@@ -407,7 +500,9 @@
     protected override async Task OnInitializedAsync()
     {
         Load();
+        Embeddings.Changed += OnEmbeddingsChanged;
         await LoadMemoriesAsync();
+        await LoadUsageAsync();
         // Loading the game's localisation can take a few seconds the first time: off the UI thread.
         _gameFolderInUse = await Task.Run(() => GameData.Get().Folder ?? string.Empty);
     }

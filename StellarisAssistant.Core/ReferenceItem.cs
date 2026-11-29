@@ -36,4 +36,14 @@ public sealed record ReferenceItem(
   JsonArray? Definition);
 
 /// <summary>A search hit: a reference item without its definition.</summary>
-public sealed record ReferenceSearchResult(long Id, RefKind Kind, string Key, string Name, string Description, JsonObject Details, double Rank);
+/// <param name="MatchedBy">For hybrid search: "text", "meaning" or "both". Null for plain full-text search.</param>
+public sealed record ReferenceSearchResult(long Id, RefKind Kind, string Key, string Name, string Description, JsonObject Details, double Rank, string? MatchedBy = null);
+
+/// <summary>A reference item waiting for its embedding. Row of <c>fn_get_ref_items_to_embed</c>.</summary>
+public sealed record ReferenceTextToEmbed(long Id, string Text);
+
+/// <summary>How far one embedding model has got through the reference data. Row of <c>fn_get_ref_embedding_status</c>.</summary>
+public sealed record ReferenceEmbeddingStatus(int ItemCount, int EmbeddedCount)
+{
+  public bool IsComplete => ItemCount > 0 && EmbeddedCount >= ItemCount;
+}

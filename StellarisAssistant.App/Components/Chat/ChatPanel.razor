@@ -103,6 +103,13 @@
                     <button type="submit" class="btn primary" disabled="@(_text.Trim().Length == 0 || Chat.IsLoading)">Send</button>
                 }
                 <span class="muted tiny">@($"{Chat.Tokens:N0} tokens this chat")</span>
+                @if (Chat.MonthTokens is { } month)
+                {
+                    <span class="tiny @(Chat.BudgetReached ? "over" : Chat.BudgetNearlyUsed ? "near" : "muted")"
+                          title="Every chat and game this calendar month">
+                        @(Chat.MonthlyBudget > 0 ? $"{month:N0} of {Chat.MonthlyBudget:N0} this month" : $"{month:N0} this month")
+                    </span>
+                }
             </div>
         </form>
     }

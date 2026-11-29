@@ -71,6 +71,26 @@ dotnet run --project StellarisAssistant.Seeder -- "D:\SteamLibrary\steamapps\com
 `ref_items.tsv` is a stored generated column (name weighted A, description B, key words C) with a GIN
 index; `fn_search_ref_items` matches every word as a prefix.
 
+### Hybrid search (embeddings)
+
+When an embedding model is set in Settings, the app embeds every item in the background
+(`fn_get_ref_items_to_embed` → the embedding server → `sp_save_ref_embeddings`, 64 at a time) into
+`ref_items.embedding`, a pgvector `vector` with no fixed dimension, plus `embedding_model`. Only
+vectors from the same model are compared, so changing the model re-embeds everything, and a
+re-import that rewords an item clears its embedding. Without a dimension there's no HNSW index; one
+version's ~1,500 items are scanned exactly in a few milliseconds, so none is needed.
+`fn_get_ref_embedding_status` reports progress with `count(*) FILTER (WHERE ...)`.
+
+`fn_search_ref_items_hybrid`, used by the AI's `search_reference` tool, fuses two ranked lists with
+reciprocal rank fusion (each adds `1 / (60 + position)`):
+
+- by text: any of the query's words (`plainto_tsquery` with its `&` swapped for `|`), so a question
+  such as "which trait helps food production" still matches;
+- by meaning: the nearest items by cosine distance (`<=>`) to the query's embedding.
+
+Vectors travel as text (`[0.1,-0.2,...]`, pgvector's input format) and are cast in SQL, so the client
+needs no vector type. The Reference page keeps the prefix search, which suits typing a name.
+
 ## Domains
 
 In-game dates use the domain `stellaris_date` (`Types/0003_stellaris_date.sql`): text in the save's
@@ -125,3 +145,26 @@ so a value hovering at a threshold doesn't raise and resolve on alternate saves.
 
 Detectors only see other empires through the intel filter (`StellarisAssistant.Rules/Intel`): fleet,
 economy and tech power stay hidden below the intel the game needs to show them.
+
+### Alert rules
+
+`alert_rules` holds structured rules the AI drafts in chat (`propose_alert_rule`) and the player
+approves. A definition is JSON (`StellarisAssistant.Core.AlertRuleDefinition`): a subject (`empire` or
+`planet`), a metric (`StellarisAssistant.Rules.AlertRules.RuleMetrics`), a comparison and threshold, an
+optional `clear_at` (hysteresis) and `sustained` (must also hold at the previous save). Only the
+player's own empire can be watched, so a rule can't get round the intel filter.
+
+A proposal is validated and replayed over the stored metrics first (the dry run, kept in
+`alert_rules.dry_run`), then stored as `proposed`; it runs only once the player approves it
+(`sp_set_alert_rule_status`). Active rules run beside the built-in detectors after each save; their
+alerts carry `alerts.rule_id` and are fingerprinted per rule (and per colony), so switching a rule off
+resolves them at the next save. `alert_rules_live_name_key` is an expression index: one live rule per
+name (case-insensitive) in each scope, with all-games rules (`game_id` NULL) sharing one scope.
+
+## Token usage
+
+Each reply in `chat_entries` records its tokens and `model`. `fn_get_token_usage` sums them per
+calendar month in the player's time zone (`created_at AT TIME ZONE p_time_zone`) with
+`GROUP BY ROLLUP (month, model)`: one pass gives each model's row and a total row per month, which
+`GROUPING(model) = 1` marks. The partial index `chat_entries_usage_idx` holds only rows with tokens.
+The chat checks the month's total against the monthly budget before every question.

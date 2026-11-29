@@ -27,12 +27,27 @@
                 <span aria-hidden="true">@(Layout.RailCollapsed ? "»" : "«")</span>
             </button>
             <NavLink class="rail-link" href="" Match="NavLinkMatch.All" title="Games">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" /><ellipse cx="12" cy="12" rx="10.5" ry="3.5" transform="rotate(-20 12 12)" /></svg>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="5" rx="1.5" /><rect x="4" y="11" width="16" height="5" rx="1.5" /><path d="M6 20h12" /></svg>
                 <span class="label">Games</span>
+            </NavLink>
+            <NavLink class="rail-link" href="board" title="Board">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" /><ellipse cx="12" cy="12" rx="10.5" ry="3.5" transform="rotate(-20 12 12)" /></svg>
+                <span class="label">Board</span>
             </NavLink>
             <NavLink class="rail-link" href="library" title="Empire Library">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5c-.8 0-1.5-.7-1.5-1.5z" /><path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z" /></svg>
                 <span class="label">Empire Library</span>
+            </NavLink>
+            <NavLink class="rail-link" href="rules" title="@RulesTitle">
+                <span class="icon-wrap">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l8 4v5c0 4.2-3.4 7.3-8 8.5-4.6-1.2-8-4.3-8-8.5v-5z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></svg>
+                    @if (AlertState.ProposedRuleCount > 0)
+                    {
+                        <span class="nav-badge" aria-hidden="true">@AlertState.ProposedRuleCount</span>
+                    }
+                </span>
+                <span class="label">Alert Rules@if (AlertState.ProposedRuleCount > 0)
+                    {<span class="sr-only">, @AlertState.ProposedRuleCount waiting for approval</span>}</span>
             </NavLink>
             <NavLink class="rail-link" href="reference" title="Reference">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5.5 5.5" /></svg>
@@ -52,7 +67,7 @@
 @code {
     private string Status => BoardState.Board switch
     {
-        null => "No game detected yet",
+        null => BoardState.GameId is null ? "No game selected" : "No saves stored for this game",
         var board => BoardState.LatestSaveAt is { } at
             ? $"{board.EmpireName} · {BoardState.LatestSaveDate} · last save {at:HH:mm}"
             : $"{board.EmpireName} · {BoardState.LatestSaveDate ?? board.GameDate}",
@@ -65,11 +80,29 @@
         _ => "info",
     };
 
-    // The panel sits beside the board on the Games page.
-    private void ShowAlerts() => Navigation.NavigateTo("");
+    private string RulesTitle => AlertState.ProposedRuleCount > 0
+        ? $"Alert Rules: {AlertState.ProposedRuleCount} waiting for approval"
+        : "Alert Rules";
+
+    // The alerts are a tab on the sector board.
+    private void ShowAlerts()
+    {
+        AlertState.RequestShowAlerts();
+        Navigation.NavigateTo("board");
+    }
+
+    // A new save while choosing a game: go to its board. Elsewhere (Settings, Reference) stay put.
+    private void OnLiveGameOpened(long gameId) => _ = InvokeAsync(() =>
+    {
+        if (Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Length == 0)
+        {
+            Navigation.NavigateTo("board");
+        }
+    });
 
     protected override void OnInitialized()
     {
+        BoardState.LiveGameOpened += OnLiveGameOpened;
         BoardState.Changed += OnChanged;
         AlertState.Changed += OnChanged;
         Layout.Changed += OnChanged;
@@ -79,6 +112,7 @@
 
     public void Dispose()
     {
+        BoardState.LiveGameOpened -= OnLiveGameOpened;
         BoardState.Changed -= OnChanged;
         AlertState.Changed -= OnChanged;
         Layout.Changed -= OnChanged;

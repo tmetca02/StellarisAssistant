@@ -68,6 +68,9 @@ public partial class App : Application
         builder.Services.AddSingleton<LayoutPreferences>();
         builder.Services.AddSingleton<ChatState>();
         builder.Services.AddHostedService(services => services.GetRequiredService<ChatState>());
+        builder.Services.AddSingleton<ReferenceEmbeddingService>();
+        builder.Services.AddSingleton<StellarisAssistant.Services.Reference.IQueryEmbedder>(services => services.GetRequiredService<ReferenceEmbeddingService>());
+        builder.Services.AddHostedService(services => services.GetRequiredService<ReferenceEmbeddingService>());
         builder.Services.AddSingleton<AlertState>();
         builder.Services.AddHostedService(services => services.GetRequiredService<AlertState>());
 

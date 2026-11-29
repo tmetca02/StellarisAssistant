@@ -1,0 +1,87 @@
+﻿/* 1080p and 1440p landscape: board and chat side by side. Narrower windows and portrait monitors:
+   one column, board first. The board itself reflows to its own width. */
+.workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 10px var(--side-width, 360px);
+    gap: 0 6px;
+    align-items: start;
+}
+
+@media (max-width: 1180px), (orientation: portrait) {
+    .workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .splitter { display: none; }
+}
+
+/* The drag handle: a thin bar the height of the view, highlighted on hover, focus and drag. */
+.splitter {
+    align-self: stretch;
+    min-height: calc(100vh - 100px);
+    position: sticky;
+    top: 0;
+    border-radius: 4px;
+    cursor: col-resize;
+    background: linear-gradient(to right, transparent 4px, #24304A 4px, #24304A 6px, transparent 6px);
+    touch-action: none;
+}
+.splitter:hover, .splitter.dragging { background: linear-gradient(to right, transparent 3px, #5EEAD4 3px, #5EEAD4 7px, transparent 7px); }
+.splitter:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 2px; }
+
+.drag-capture { position: fixed; inset: 0; z-index: 50; cursor: col-resize; user-select: none; }
+
+.board-host { min-width: 0; }
+
+/* Alerts above the chat; the column stays in view while the board scrolls. */
+.side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
+}
+
+@media (max-width: 1180px), (orientation: portrait) {
+    .side { position: static; max-height: none; overflow: visible; }
+}
+
+
+.empty { padding: 40px 0; max-width: 560px; }
+.empty h1 { margin-bottom: 8px; }
+
+.error {
+    margin-top: 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #2A1414;
+    border: 1px solid #6B2A2A;
+    color: #FCA5A5;
+}
+
+.btn:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 1px; }
+.empty a { color: #5EEAD4; }
+
+.pinned {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #12223A;
+    border: 1px solid #25456B;
+    color: #93C5FD;
+}
+.btn {
+    min-height: 30px;
+    padding: 4px 12px;
+    border-radius: 8px;
+    border: 1px solid #24304A;
+    background: #172036;
+    color: #E6EAF2;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+.btn:hover { background: #1E2A45; }

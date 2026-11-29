@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using StellarisAssistant.Board;
 using StellarisAssistant.Core;
 using StellarisAssistant.Rules;
+using StellarisAssistant.Rules.AlertRules;
 using StellarisAssistant.Rules.Intel;
 using StellarisAssistant.Services.Alerts;
 using StellarisAssistant.Services.Boards;
@@ -28,8 +29,12 @@ public sealed class GameTools(
   IAlertService alerts,
   IReferenceService references,
   IChatHistoryService chats,
-  IAiMemoryService memories)
+  IAiMemoryService memories,
+  IAlertRuleService rules)
 {
+  /// <summary>Embeds search_reference queries for hybrid search; null searches by words only.</summary>
+  public IQueryEmbedder? Embedder { get; init; }
+
   /// <summary>The saved chat this turn belongs to, recorded with any memory it creates.</summary>
   public long? ConversationId { get; init; }
 
@@ -135,7 +140,7 @@ public sealed class GameTools(
     return new DiplomacySummary(Round(ourPower), empires, wars, claims);
   }
 
-  [Description("One metric over time, from the stored saves (one row per save; thinned to the last save of each year when the range is long). Metrics: energy, minerals, food, consumer_goods, alloys, unity, influence, trade (stockpiles); the same with _net (monthly net); physics_research, society_research, engineering_research; fleet_power, colonies, pops, technologies, ideology_strength.")]
+  [Description("One metric over time, from the stored saves (one row per save; thinned to the last save of each year when the range is long). Metrics: energy, minerals, food, consumer_goods, alloys, unity, influence, trade (stockpiles); the same with _net (monthly net); physics_research, society_research, engineering_research, research_total; fleet_power, colonies, pops, technologies, ideology_strength.")]
   public async Task<MetricHistory> GetMetricHistoryAsync(
     [Description("The metric's name, e.g. minerals_net.")] string metric,
     [Description("First in-game year to include; omit for the start of the game.")] int? fromYear = null,
@@ -143,9 +148,9 @@ public sealed class GameTools(
     CancellationToken cancellationToken = default)
   {
     var key = metric.Trim().ToLowerInvariant();
-    if (!Metrics.TryGetValue(key, out var read))
+    if (!RuleMetrics.HistoryMetrics.TryGetValue(key, out var read))
     {
-      throw new ArgumentException($"Unknown metric '{metric}'. Known metrics: {string.Join(", ", Metrics.Keys)}.");
+      throw new ArgumentException($"Unknown metric '{metric}'. Known metrics: {string.Join(", ", RuleMetrics.HistoryMetrics.Keys)}.");
     }
 
     var rows = await snapshots.GetMetricsAsync(
@@ -206,7 +211,8 @@ public sealed class GameTools(
         : throw new ArgumentException($"Unknown kind '{kind}'. Use species_trait, civic, origin, ethic, authority or technology.");
     }
 
-    var results = await references.SearchAsync(query, refKind, Math.Clamp(limit, 1, 15), includeUnplayable: false, cancellationToken);
+    var count = Math.Clamp(limit, 1, 15);
+    var results = await SearchReferenceDataAsync(query, refKind, count, cancellationToken);
     return results
       .Select(r => new ReferenceSummary(
         KindName(r.Kind),
@@ -215,6 +221,39 @@ public sealed class GameTools(
         r.Description.Length <= 400 ? r.Description : r.Description[..397] + "...",
         r.Details["effects"] is JsonArray effects ? effects.Select(e => (string?)e).OfType<string>().ToList() : []))
       .ToList();
+  }
+
+  /// <summary>
+  /// Hybrid search (meaning and any word) when embeddings are set up, so a question finds what it's
+  /// about; otherwise, or when that finds nothing, the every-word prefix search the Reference page uses.
+  /// </summary>
+  private async Task<IReadOnlyList<ReferenceSearchResult>> SearchReferenceDataAsync(string query, RefKind? kind, int limit, CancellationToken cancellationToken)
+  {
+    if (!string.IsNullOrWhiteSpace(query))
+    {
+      float[]? embedding = null;
+      string? model = null;
+      if (Embedder?.Model is { } embeddingModel)
+      {
+        try
+        {
+          embedding = await Embedder.EmbedQueryAsync(query, cancellationToken);
+          model = embedding is null ? null : embeddingModel;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+          embedding = null; // the embedding server is down: words alone still search
+        }
+      }
+
+      var hybrid = await references.SearchHybridAsync(query, embedding, model, kind, limit, cancellationToken);
+      if (hybrid.Count > 0)
+      {
+        return hybrid;
+      }
+    }
+
+    return await references.SearchAsync(query, kind, limit, includeUnplayable: false, cancellationToken);
   }
 
   [Description("The player's research: what each discipline is researching now, and how many technologies of each tier are researched. Give a discipline and tier to list the technologies researched and still open there.")]
@@ -307,6 +346,66 @@ public sealed class GameTools(
     return found.Select(MemoryNote.From).ToList();
   }
 
+  [Description("Drafts an alert rule for the player to approve: an alert raised after a save when one figure crosses a threshold. Empire metrics: every resource's stockpile (energy, minerals, food, consumer_goods, alloys, trade, unity, influence, volatile_motes, exotic_gases, rare_crystals, sr_zro, sr_dark_matter, sr_living_metal, nanites, minor_artifacts, astral_threads, biomass), its monthly net (name_net), gross monthly income and expenses (name_income, name_expenses), months until it runs out (name_runway_months); physics_research, society_research, engineering_research, research_total, fleet_power, colonies, pops, technologies, ideology_strength. Planet metrics (checked on every settled colony): stability, crime, free_amenities, free_housing, vacant_jobs, idle_pops, idle_share (0 to 1), pops, deficit_charge (trade the colony pays each month for its local shortfalls), shortfall_<resource> (e.g. shortfall_minerals). An empire rule can roll a planet metric up with aggregate sum, average, min, max, or count (colonies meeting planet_comparison planet_threshold): e.g. a trade deficit rule is subject empire, aggregate sum, metric deficit_charge, comparison >, threshold 10. For a percentage, set of to the base metric and give the threshold in percent: deficits over a quarter of trade income is aggregate sum, metric deficit_charge, of trade_income, comparison >, threshold 25 (for planet rules, of is a metric on the same colony: idle_pops of pops). Rules can't watch other empires. The built-in alerts already cover stockpile runway, low stability, amenities, idle pops, claims, wars and rival fleets: propose a rule for what they don't, or a stricter version the player asked for. The rule is tried on the game's history first; tell the player what the dry run found and that it waits for their approval.")]
+  public async Task<ProposedRule> ProposeAlertRuleAsync(
+    [Description("A short name, e.g. \"Alloys dropping\".")] string name,
+    [Description("empire or planet.")] string subject,
+    [Description("The metric to watch, from the lists above.")] string metric,
+    [Description("<, <=, > or >=: the alert is raised when the metric compares to the threshold this way.")] string comparison,
+    [Description("The value the metric is compared with.")] double threshold,
+    [Description("Optional: a raised alert holds until the metric is past this value on the safe side (stops it flickering near the threshold).")] double? clearAt = null,
+    [Description("Only raise it when the condition also held at the previous save.")] bool sustained = false,
+    [Description("info, warning or critical.")] string severity = "warning",
+    [Description("Optional alert title; {value}, {threshold}, {metric} and {planet} are filled in.")] string? title = null,
+    [Description("Why this rule, in a sentence, for the player reviewing it.")] string rationale = "",
+    [Description("this_game, or all_games for a rule about the player's general preferences.")] string scope = "this_game",
+    [Description("Empire rules over a planet metric: sum, average, min, max or count. Omit otherwise.")] string? aggregate = null,
+    [Description("With aggregate count: the per-colony comparison (<, <=, >, >=).")] string? planetComparison = null,
+    [Description("With aggregate count: the per-colony threshold.")] double? planetThreshold = null,
+    [Description("For a percentage rule: the base metric (the figure becomes metric as a % of this, and the threshold is in percent). Omit otherwise.")] string? ofMetric = null,
+    CancellationToken cancellationToken = default)
+  {
+    RuleAggregate? rollUp = string.IsNullOrWhiteSpace(aggregate) ? null : aggregate.Trim().ToLowerInvariant() switch
+    {
+      "sum" or "total" => RuleAggregate.Sum,
+      "average" or "avg" or "mean" => RuleAggregate.Average,
+      "min" or "lowest" => RuleAggregate.Min,
+      "max" or "highest" => RuleAggregate.Max,
+      "count" => RuleAggregate.Count,
+      _ => throw new ArgumentException("aggregate must be sum, average, min, max or count."),
+    };
+
+    var definition = new AlertRuleDefinition(
+      subject.Trim().ToLowerInvariant() switch
+      {
+        "empire" => AlertRuleSubject.Empire,
+        "planet" or "planets" or "colony" => AlertRuleSubject.Planet,
+        _ => throw new ArgumentException("subject must be empire or planet."),
+      },
+      metric.Trim().ToLowerInvariant(),
+      comparison.Trim(),
+      threshold,
+      clearAt,
+      sustained,
+      Enum.TryParse<AlertSeverity>(severity.Trim(), ignoreCase: true, out var parsed) ? parsed : throw new ArgumentException("severity must be info, warning or critical."),
+      string.IsNullOrWhiteSpace(title) ? null : title.Trim(),
+      rollUp,
+      string.IsNullOrWhiteSpace(planetComparison) ? null : planetComparison.Trim(),
+      planetThreshold,
+      string.IsNullOrWhiteSpace(ofMetric) ? null : ofMetric.Trim().ToLowerInvariant());
+
+    var forAllGames = scope.Trim().ToLowerInvariant() is "all_games" or "all";
+    var rule = await rules.ProposeAsync(gameId, forAllGames, name, definition, rationale, ConversationId, cancellationToken);
+    return ProposedRule.From(rule);
+  }
+
+  [Description("The alert rules for this game: proposed ones waiting for the player, active ones, and ones switched off.")]
+  public async Task<IReadOnlyList<ProposedRule>> ListAlertRulesAsync(CancellationToken cancellationToken = default)
+  {
+    var list = await rules.GetRulesAsync(gameId, cancellationToken: cancellationToken);
+    return list.Select(ProposedRule.From).ToList();
+  }
+
   private static string CheckedMemory(string content)
   {
     var text = content.Trim();
@@ -337,36 +436,6 @@ public sealed class GameTools(
   };
 
   private static double Round(double value) => Math.Round(value, Math.Abs(value) >= 100 ? 0 : 1);
-
-  /// <summary>Metric name to its value in a metrics row.</summary>
-  internal static readonly IReadOnlyDictionary<string, Func<SnapshotMetrics, double?>> Metrics =
-    new Dictionary<string, Func<SnapshotMetrics, double?>>(StringComparer.Ordinal)
-    {
-      ["energy"] = m => m.Energy,
-      ["minerals"] = m => m.Minerals,
-      ["food"] = m => m.Food,
-      ["consumer_goods"] = m => m.ConsumerGoods,
-      ["alloys"] = m => m.Alloys,
-      ["unity"] = m => m.Unity,
-      ["influence"] = m => m.Influence,
-      ["trade"] = m => m.Trade,
-      ["energy_net"] = m => m.EnergyNet,
-      ["minerals_net"] = m => m.MineralsNet,
-      ["food_net"] = m => m.FoodNet,
-      ["consumer_goods_net"] = m => m.ConsumerGoodsNet,
-      ["alloys_net"] = m => m.AlloysNet,
-      ["unity_net"] = m => m.UnityNet,
-      ["influence_net"] = m => m.InfluenceNet,
-      ["trade_net"] = m => m.TradeNet,
-      ["physics_research"] = m => m.PhysicsResearch,
-      ["society_research"] = m => m.SocietyResearch,
-      ["engineering_research"] = m => m.EngineeringResearch,
-      ["fleet_power"] = m => m.FleetPower,
-      ["colonies"] = m => m.Colonies,
-      ["pops"] = m => m.Pops,
-      ["technologies"] = m => m.Technologies,
-      ["ideology_strength"] = m => m.IdeologyStrength,
-    };
 }
 
 // What the tools return. Short property names: every token of these goes to the model.
@@ -440,6 +509,24 @@ public sealed record ResearchStatus(int Researched, IReadOnlyList<ResearchAreaSu
 public sealed record ResearchAreaSummary(string Area, double Monthly, string? Researching, IReadOnlyList<TierCount> Tiers, int RepeatablesResearched);
 
 public sealed record TierCount(int Tier, int Researched, int Total);
+
+/// <param name="DryRun">What the rule would have done over the stored history.</param>
+public sealed record ProposedRule(long Id, string Name, string Status, string Scope, string Rule, string Rationale, string DryRun)
+{
+  public static ProposedRule From(AlertRule rule) => new(
+    rule.AlertRuleId,
+    rule.Name,
+    rule.Status.ToString().ToLowerInvariant(),
+    rule.GameId is null ? "all_games" : "this_game",
+    RuleLogic.Describe(rule.Definition),
+    rule.Rationale,
+    rule.DryRun is { } run ? DryRunText(run) : "not run");
+
+  public static string DryRunText(AlertRuleDryRun run) =>
+    run.SavesChecked > 1
+      ? $"over {run.SavesChecked} saves ({run.FromDate} to {run.ToDate}) it would have raised {run.Raises} alert{(run.Raises == 1 ? "" : "s")}, live on {run.SavesFiring} saves; {(run.FiresNow ? "it fires now" : "it doesn't fire now")}. {run.Now}."
+      : $"{run.Now}.";
+}
 
 /// <param name="Scope">all_games (about the player) or this_game.</param>
 public sealed record MemoryNote(long Id, string Scope, string Content, string? Since)

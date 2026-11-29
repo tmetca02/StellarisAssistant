@@ -25,6 +25,8 @@ public sealed class ChatState(
     IOptionsMonitor<AiOptions> options,
     ChatClientFactory factory,
     BoardState board,
+    AlertState alerts,
+    IQueryEmbedder embedder,
     ILogger<ChatState> logger) : IHostedService
 {
     private const int TitleLength = 60;
@@ -49,7 +51,7 @@ public sealed class ChatState(
 
     /// <summary>Why chat can't run right now ("AI is off."), or null when it can.</summary>
     public string? Unavailable =>
-        board.GameId is null ? "Chat starts once a game has been saved."
+        board.GameId is null ? "Pick a game, or save in Stellaris, to start a chat."
         : ChatClientFactory.Incomplete(options.CurrentValue);
 
     public string ProviderLabel => options.CurrentValue.Provider switch
@@ -62,6 +64,23 @@ public sealed class ChatState(
     public long Tokens => Conversations.FirstOrDefault(c => c.ConversationId == _conversationId) is { } saved
         ? saved.InputTokens + saved.OutputTokens
         : (_session?.InputTokens ?? 0) + (_session?.OutputTokens ?? 0);
+
+    /// <summary>Chat tokens used this calendar month, every game and model (null until first read).</summary>
+    public long? MonthTokens { get; private set; }
+
+    /// <summary>The monthly token budget, 0 for none.</summary>
+    public long MonthlyBudget => Math.Max(0, options.CurrentValue.MonthlyTokenBudget);
+
+    public bool BudgetReached => MonthlyBudget > 0 && MonthTokens >= MonthlyBudget;
+
+    /// <summary>Within a fifth of the budget: the panel warns.</summary>
+    public bool BudgetNearlyUsed => MonthlyBudget > 0 && MonthTokens >= MonthlyBudget * 0.8;
+
+    /// <summary>The player's time zone as an IANA id (PostgreSQL's names), for calendar months.</summary>
+    internal static string TimeZoneId() =>
+        TimeZoneInfo.Local.HasIanaId ? TimeZoneInfo.Local.Id
+        : TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var iana) ? iana
+        : "UTC";
 
     /// <summary>Raised whenever the chat changes. May fire on any thread.</summary>
     public event Action? Changed;
@@ -120,9 +139,25 @@ public sealed class ChatState(
         }
 
         await _gate.WaitAsync();
+        var date = board.LatestSaveDate ?? board.Board?.GameDate;
+
+        // The budget is checked against the database, not the panel's last reading: other chats count too.
+        await using (var check = scopes.CreateAsyncScope())
+        {
+            await RefreshUsageAsync(check.ServiceProvider);
+        }
+
+        if (BudgetReached)
+        {
+            _entries.Add(new ChatEntry(ChatEntryKind.Notice,
+                $"This month's token budget is used up ({MonthTokens:N0} of {MonthlyBudget:N0}). Chat resumes next month, or raise the budget in Settings.", [], GameDate: date));
+            _gate.Release();
+            Changed?.Invoke();
+            return;
+        }
+
         IsBusy = true;
         _running = new CancellationTokenSource();
-        var date = board.LatestSaveDate ?? board.Board?.GameDate;
         var question = new ChatEntry(ChatEntryKind.User, text, [], GameDate: date);
         _entries.Add(question);
         Changed?.Invoke();
@@ -150,10 +185,12 @@ public sealed class ChatState(
                 services.GetRequiredService<IAlertService>(),
                 services.GetRequiredService<IReferenceService>(),
                 history,
-                services.GetRequiredService<IAiMemoryService>())
+                services.GetRequiredService<IAiMemoryService>(),
+                services.GetRequiredService<IAlertRuleService>())
             {
                 ConversationId = _conversationId,
                 GameDate = date,
+                Embedder = embedder,
             };
 
             try
@@ -161,11 +198,16 @@ public sealed class ChatState(
                 var turn = await _session.SendAsync(client, text, AgentTools.For(tools), _running.Token);
                 if (turn.ToolsFailed)
                 {
-                    turnEntries.Add(new ChatEntry(ChatEntryKind.Notice, "This model rejected the game tools, so it answered without your save data. Pick a model with tool calling for answers about your game.", [], GameDate: date));
+                    turnEntries.Add(new ChatEntry(ChatEntryKind.Notice, "This model rejected the game tools, so it answered without your save data, and the rest of this chat stays chat-only. Pick a model with tool calling for answers about your game; a new chat tries the tools again.", [], GameDate: date));
                 }
 
-                turnEntries.Add(new ChatEntry(ChatEntryKind.Assistant, turn.Text.Length > 0 ? turn.Text : "(no reply)", turn.ToolCalls, turn.InputTokens, turn.OutputTokens, date));
+                turnEntries.Add(new ChatEntry(ChatEntryKind.Assistant, turn.Text.Length > 0 ? turn.Text : "(no reply)", turn.ToolCalls, turn.InputTokens, turn.OutputTokens, date,
+                    turn.ModelId is { Length: > 0 } modelId ? modelId : options.CurrentValue.Model.Trim()));
                 turnMessages = turn.NewMessages;
+                if (turn.ToolCalls.Any(c => c.Name == "propose_alert_rule" && !c.Failed))
+                {
+                    _ = alerts.ReloadAsync(); // the proposal shows up in the Rules list for approval
+                }
                 inputTokens = turn.InputTokens ?? 0;
                 outputTokens = turn.OutputTokens ?? 0;
             }
@@ -186,6 +228,7 @@ public sealed class ChatState(
             {
                 await history.AppendTurnAsync(_conversationId.Value, turnEntries, turnMessages, inputTokens, outputTokens);
                 await RefreshListAsync(services);
+                await RefreshUsageAsync(services);
             }
             catch (Exception ex)
             {
@@ -230,6 +273,7 @@ public sealed class ChatState(
 
         await using var scope = scopes.CreateAsyncScope();
         await RefreshListAsync(scope.ServiceProvider);
+        await RefreshUsageAsync(scope.ServiceProvider);
         if (Conversations.FirstOrDefault() is { } latest)
         {
             await LoadConversationAsync(latest.ConversationId);
@@ -269,6 +313,20 @@ public sealed class ChatState(
         if (_gameId is { } gameId)
         {
             Conversations = await services.GetRequiredService<IChatHistoryService>().GetConversationsAsync(gameId);
+        }
+    }
+
+    /// <summary>This month's total, read again; a failure keeps the last reading (chat isn't blocked by it).</summary>
+    private async Task RefreshUsageAsync(IServiceProvider services)
+    {
+        try
+        {
+            var usage = await services.GetRequiredService<IChatHistoryService>().GetTokenUsageAsync(1, TimeZoneId());
+            MonthTokens = usage.FirstOrDefault(u => u.IsTotal)?.Tokens ?? 0;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Couldn't read this month's token usage");
         }
     }
 

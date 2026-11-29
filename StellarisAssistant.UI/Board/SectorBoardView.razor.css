@@ -52,6 +52,19 @@
     cursor: pointer;
 }
 .tab[aria-selected="true"] { color: #E6EAF2; border-bottom-color: #5EEAD4; }
+.alerts-tab .count {
+    display: inline-block;
+    min-width: 18px;
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #2A1E10;
+    border: 1px solid #5A4220;
+    color: #FCD34D;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+}
 .tab:hover { color: #E6EAF2; }
 .tab:focus-visible { outline: 2px solid #5EEAD4; outline-offset: -2px; }
 
