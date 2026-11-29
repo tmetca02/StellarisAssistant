@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using StellarisAssistant.AI;
 using StellarisAssistant.App.Services;
 using StellarisAssistant.Database.Configuration;
 using StellarisAssistant.Database.Extensions;
@@ -44,6 +45,8 @@ public partial class App : Application
         builder.Services.Configure<AssistantOptions>(builder.Configuration.GetSection(AssistantOptions.SectionName));
         builder.Services.AddDatabase(builder.Configuration.GetSection(DatabaseOptions.SectionName));
         builder.Services.AddAssistantServices(builder.Configuration.GetSection(AssistantOptions.SectionName));
+        builder.Services.AddAssistantAI(builder.Configuration.GetSection(AiOptions.SectionName));
+        builder.Services.AddSingleton<IPostConfigureOptions<AiOptions>, AiKeysFromCredentials>();
 
         // The database password comes from Windows Credential Manager, not a settings file.
         builder.Services.AddSingleton<CredentialStore>();
@@ -62,6 +65,9 @@ public partial class App : Application
         // The board is shared by every view, so it's a singleton that also runs as a hosted service.
         builder.Services.AddSingleton<BoardState>();
         builder.Services.AddHostedService(services => services.GetRequiredService<BoardState>());
+        builder.Services.AddSingleton<LayoutPreferences>();
+        builder.Services.AddSingleton<ChatState>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<ChatState>());
         builder.Services.AddSingleton<AlertState>();
         builder.Services.AddHostedService(services => services.GetRequiredService<AlertState>());
 

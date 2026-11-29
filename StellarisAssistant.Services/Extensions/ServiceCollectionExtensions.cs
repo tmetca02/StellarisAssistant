@@ -2,6 +2,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using StellarisAssistant.Services.Alerts;
 using StellarisAssistant.Services.Boards;
+using StellarisAssistant.Services.Chat;
 using StellarisAssistant.Services.Games;
 using StellarisAssistant.Services.Ingestion;
 using StellarisAssistant.Services.Reference;
@@ -28,6 +29,8 @@ public static class ServiceCollectionExtensions
     services.AddScoped<IBoardService, BoardService>();
     services.AddScoped<IReferenceService, ReferenceService>();
     services.AddScoped<IAlertService, AlertService>();
+    services.AddScoped<IChatHistoryService, ChatHistoryService>();
+    services.AddScoped<IAiMemoryService, AiMemoryService>();
     return services;
   }
 }

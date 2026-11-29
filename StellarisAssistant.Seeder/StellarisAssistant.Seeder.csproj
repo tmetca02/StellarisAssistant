@@ -3,7 +3,7 @@
   <!--
     Developer tool, run once per game version: reads the game's common/ and localisation files and
     writes the reference file the app ships with (StellarisAssistant.Data/Reference/<major.minor>/).
-      dotnet run --project StellarisAssistant.Seeder -- "D:\SteamLibrary\steamapps\common\Stellaris"
+      dotnet run project StellarisAssistant.Seeder "D:\SteamLibrary\steamapps\common\Stellaris"
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

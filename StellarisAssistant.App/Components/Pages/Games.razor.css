@@ -2,14 +2,31 @@
    one column, board first. The board itself reflows to its own width. */
 .workspace {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
-    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) 10px var(--side-width, 360px);
+    gap: 0 6px;
     align-items: start;
 }
 
 @media (max-width: 1180px), (orientation: portrait) {
-    .workspace { grid-template-columns: minmax(0, 1fr); }
+    .workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .splitter { display: none; }
 }
+
+/* The drag handle: a thin bar the height of the view, highlighted on hover, focus and drag. */
+.splitter {
+    align-self: stretch;
+    min-height: calc(100vh - 100px);
+    position: sticky;
+    top: 0;
+    border-radius: 4px;
+    cursor: col-resize;
+    background: linear-gradient(to right, transparent 4px, #24304A 4px, #24304A 6px, transparent 6px);
+    touch-action: none;
+}
+.splitter:hover, .splitter.dragging { background: linear-gradient(to right, transparent 3px, #5EEAD4 3px, #5EEAD4 7px, transparent 7px); }
+.splitter:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 2px; }
+
+.drag-capture { position: fixed; inset: 0; z-index: 50; cursor: col-resize; user-select: none; }
 
 .board-host { min-width: 0; }
 
@@ -28,12 +45,6 @@
     .side { position: static; max-height: none; overflow: visible; }
 }
 
-.chat {
-    background: #111829;
-    border: 1px solid #24304A;
-    border-radius: 12px;
-    padding: 14px 16px;
-}
 
 .empty { padding: 40px 0; max-width: 560px; }
 .empty h1 { margin-bottom: 8px; }

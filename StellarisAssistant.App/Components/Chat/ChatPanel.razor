@@ -1,0 +1,178 @@
+﻿@implements IDisposable
+@using StellarisAssistant.Core
+@inject ChatState Chat
+@inject BoardState BoardState
+
+<aside class="chat" aria-label="Chat">
+    <div class="chat-head">
+        <h2>Chat</h2>
+        <span class="muted small">@Chat.ProviderLabel</span>
+    </div>
+
+    @if (Chat.Unavailable is { } why)
+    {
+        <p class="muted">
+            @why
+            @if (BoardState.GameId is not null)
+            {
+                <span> Set up a provider in <a href="settings">Settings</a>; everything on the board works without it.</span>
+            }
+        </p>
+    }
+    else
+    {
+        <div class="picker">
+            <label for="chat-pick" class="sr-only">Saved chats</label>
+            <select id="chat-pick" value="@(Chat.ConversationId?.ToString() ?? "new")" @onchange="PickAsync" disabled="@(Chat.IsBusy || Chat.IsLoading)">
+                <option value="new">New chat</option>
+                @foreach (var saved in Chat.Conversations)
+                {
+                    <option value="@saved.ConversationId">@saved.Title (@(saved.LastGameDate ?? saved.StartedGameDate ?? saved.UpdatedAt.ToLocalTime().ToString("d")))</option>
+                }
+            </select>
+            @if (Chat.ConversationId is { } current)
+            {
+                @if (_confirmDelete)
+                {
+                    <button type="button" class="btn danger" @onclick="() => DeleteAsync(current)">Delete this chat</button>
+                    <button type="button" class="btn" @onclick="() => _confirmDelete = false">Keep</button>
+                }
+                else
+                {
+                    <button type="button" class="btn" @onclick="() => _confirmDelete = true" disabled="@Chat.IsBusy" title="Delete this saved chat">Delete…</button>
+                }
+            }
+        </div>
+
+        <div class="log" role="log" aria-live="polite" aria-label="Conversation">
+            @if (Chat.IsLoading)
+            {
+                <p class="muted small" role="status">Loading the saved chat…</p>
+            }
+            else if (Chat.Entries.Count == 0)
+            {
+                <p class="muted small">Ask about this game: "Which planets need attention?", "Why are my minerals falling?", "Compare Rapid Breeders and Intelligent." Chats are saved, and the assistant remembers your preferences and decisions across games.</p>
+            }
+            @foreach (var entry in Chat.Entries)
+            {
+                <div class="entry @entry.Kind.ToString().ToLowerInvariant()">
+                    @if (entry.ToolCalls.Count > 0)
+                    {
+                        <div class="tools" aria-label="Tools used">
+                            @foreach (var call in entry.ToolCalls)
+                            {
+                                <span class="tool @(call.Failed ? "failed" : "") @(IsMemory(call) ? "memory" : "")" title="@call.Arguments">@ToolLabel(call)</span>
+                            }
+                        </div>
+                    }
+                    @if (entry.Kind == ChatEntryKind.Assistant)
+                    {
+                        <div class="md">@ChatMarkdown.ToHtml(entry.Text)</div>
+                    }
+                    else
+                    {
+                        <div class="text">@entry.Text</div>
+                    }
+                    @if (entry.Kind == ChatEntryKind.User && entry.GameDate is { } date)
+                    {
+                        <div class="muted tiny">@date</div>
+                    }
+                    @if (entry.InputTokens is not null || entry.OutputTokens is not null)
+                    {
+                        <div class="muted tiny">@($"{entry.InputTokens ?? 0:N0} in · {entry.OutputTokens ?? 0:N0} out tokens")</div>
+                    }
+                </div>
+            }
+            @if (Chat.IsBusy)
+            {
+                <p class="muted small" role="status">Thinking…</p>
+            }
+        </div>
+
+        <form class="ask" @onsubmit="SendAsync">
+            <label for="chat-input" class="sr-only">Ask about this game</label>
+            <input id="chat-input" type="text" autocomplete="off" @bind="_text" @bind:event="oninput"
+                   placeholder="Ask about this game" disabled="@(Chat.IsBusy || Chat.IsLoading)" />
+            <div class="ask-actions">
+                @if (Chat.IsBusy)
+                {
+                    <button type="button" class="btn" @onclick="Chat.Stop">Stop</button>
+                }
+                else
+                {
+                    <button type="submit" class="btn primary" disabled="@(_text.Trim().Length == 0 || Chat.IsLoading)">Send</button>
+                }
+                <span class="muted tiny">@($"{Chat.Tokens:N0} tokens this chat")</span>
+            </div>
+        </form>
+    }
+</aside>
+
+@code {
+    private string _text = string.Empty;
+    private bool _confirmDelete;
+
+    protected override void OnInitialized()
+    {
+        Chat.Changed += OnChanged;
+        BoardState.Changed += OnChanged;
+    }
+
+    private async Task PickAsync(ChangeEventArgs e)
+    {
+        _confirmDelete = false;
+        if (e.Value is string value && long.TryParse(value, out var id))
+        {
+            await Chat.OpenAsync(id);
+        }
+        else
+        {
+            Chat.NewChat();
+        }
+    }
+
+    private async Task DeleteAsync(long id)
+    {
+        _confirmDelete = false;
+        await Chat.DeleteAsync(id);
+    }
+
+    private async Task SendAsync()
+    {
+        var text = _text;
+        if (text.Trim().Length == 0 || Chat.IsBusy)
+        {
+            return;
+        }
+
+        _text = string.Empty;
+        await Chat.SendAsync(text);
+    }
+
+    private static bool IsMemory(ChatToolCall call) => call.Name is "remember" or "update_memory" or "forget_memory";
+
+    private static string ToolLabel(ChatToolCall call) => call.Name switch
+    {
+        "get_empire_overview" => "empire overview",
+        "get_planets" => "planets",
+        "get_diplomacy" => "diplomacy",
+        "get_metric_history" => "history",
+        "get_alerts" => "alerts",
+        "search_reference" => "reference",
+        "get_research" => "research",
+        "search_past_chats" => "past chats",
+        "remember" => "remembered",
+        "update_memory" => "memory updated",
+        "forget_memory" => "forgot",
+        "recall_memories" => "memories",
+        _ => call.Name,
+    } + (call.Failed ? " (failed)" : "");
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Chat.Changed -= OnChanged;
+        BoardState.Changed -= OnChanged;
+    }
+}

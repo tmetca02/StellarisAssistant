@@ -86,3 +86,18 @@ input::placeholder { color: #7D89A3; }
     color: #FDE6C4;
 }
 .notice code { color: #FCD34D; }
+
+/* AI connection test: one line per step, with a mark and a screen-reader label (not colour alone). */
+.steps { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.steps li { display: flex; gap: 6px; align-items: baseline; }
+.sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* AI memory list. */
+.memories { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.memories li { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #24304A; }
+.memories li:last-child { border-bottom: none; }
+.tag { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; border: 1px solid #4A3A6B; background: #221A33; color: #C4B5FD; }
+.small { font-size: 12px; }

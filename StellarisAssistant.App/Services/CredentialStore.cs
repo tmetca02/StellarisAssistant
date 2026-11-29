@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
+using StellarisAssistant.AI;
 using StellarisAssistant.Database.Configuration;
 using FILETIME = System.Runtime.InteropServices.ComTypes.FILETIME;
 
@@ -23,6 +24,19 @@ public sealed partial class CredentialStore
     /// </summary>
     public static string DatabaseTarget(DatabaseOptions options) =>
         $"StellarisAssistant/Database/{options.Provider}/{options.Host.Trim().ToLowerInvariant()}:{options.Port}/{options.Username}";
+
+    /// <summary>
+    /// The entry for an AI API key: one per server (scheme, host and port), so the chat and embedding
+    /// settings share a key when they point at the same server.
+    /// </summary>
+    public static string AiTarget(string endpoint) =>
+        Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out var uri)
+            ? $"StellarisAssistant/AI/{uri.Scheme}://{uri.Host.ToLowerInvariant()}:{uri.Port}"
+            : $"StellarisAssistant/AI/{endpoint.Trim().ToLowerInvariant()}";
+
+    /// <summary>The server the chat key belongs to: the Anthropic API, or the OpenAI-compatible endpoint.</summary>
+    public static string AiChatEndpoint(AiProvider provider, string endpoint) =>
+        provider == AiProvider.Anthropic ? AiPresets.AnthropicEndpoint : endpoint;
 
     /// <summary>The stored secret, or null if there's no entry.</summary>
     public string? Read(string target)

@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using StellarisAssistant.AI;
 using StellarisAssistant.Database.Configuration;
 using StellarisAssistant.Database.Interfaces;
 using StellarisAssistant.Database.Models;
@@ -24,6 +25,20 @@ public sealed class SettingsModel
     public string Username { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
     public SSLOptions SSLOption { get; set; } = SSLOptions.Prefer;
+
+    public AiProvider AiProvider { get; set; } = AiProvider.None;
+    public string AiPreset { get; set; } = AiPresets.Ollama.Name;
+    public string AiEndpoint { get; set; } = string.Empty;
+    public string AiModel { get; set; } = string.Empty;
+    public int AiMaxOutputTokens { get; set; } = 2048;
+    public string AiEmbeddingEndpoint { get; set; } = string.Empty;
+    public string AiEmbeddingModel { get; set; } = string.Empty;
+
+    /// <summary>A new chat API key; empty keeps the saved one for that server.</summary>
+    public string AiApiKey { get; set; } = string.Empty;
+
+    /// <summary>A new key for a separate embedding server; empty keeps the saved one.</summary>
+    public string AiEmbeddingApiKey { get; set; } = string.Empty;
 }
 
 /// <param name="Test">The connection test, when the database settings changed.</param>
@@ -40,6 +55,8 @@ public sealed class SettingsService(
     IOptionsMonitor<AssistantOptions> assistant,
     IOptionsMonitor<IngestionOptions> ingestion,
     IOptionsMonitor<DatabaseOptions> database,
+    IOptionsMonitor<AiOptions> ai,
+    AiConnectionTester aiTester,
     IDatabaseFacade facade,
     DatabaseInitializer initializer,
     CredentialStore credentials,
@@ -78,8 +95,31 @@ public sealed class SettingsService(
             DatabaseName = db.DatabaseName,
             Username = db.Username,
             SSLOption = db.SSLOption,
+            AiProvider = ai.CurrentValue.Provider,
+            AiPreset = ai.CurrentValue.Preset,
+            AiEndpoint = ai.CurrentValue.Endpoint,
+            AiModel = ai.CurrentValue.Model,
+            AiMaxOutputTokens = ai.CurrentValue.MaxOutputTokens,
+            AiEmbeddingEndpoint = ai.CurrentValue.EmbeddingEndpoint,
+            AiEmbeddingModel = ai.CurrentValue.EmbeddingModel,
         };
     }
+
+    /// <summary>Whether Credential Manager has a key for the chat server the model points at.</summary>
+    public bool HasSavedAiKey(SettingsModel model) =>
+        TryRead(CredentialStore.AiTarget(CredentialStore.AiChatEndpoint(model.AiProvider, model.AiEndpoint))) is { Length: > 0 };
+
+    /// <summary>Whether the embedding server is a different server from chat, so it needs its own key.</summary>
+    public static bool HasSeparateEmbeddingServer(SettingsModel model) =>
+        ToAiOptionsWithoutKeys(model).ResolvedEmbeddingEndpoint is { } embeddings
+        && CredentialStore.AiTarget(embeddings) != CredentialStore.AiTarget(CredentialStore.AiChatEndpoint(model.AiProvider, model.AiEndpoint));
+
+    public bool HasSavedEmbeddingKey(SettingsModel model) =>
+        ToAiOptionsWithoutKeys(model).ResolvedEmbeddingEndpoint is { } embeddings && TryRead(CredentialStore.AiTarget(embeddings)) is { Length: > 0 };
+
+    /// <summary>Runs the AI connection test on the settings as entered (new keys included), without saving them.</summary>
+    public Task<AiConnectionTest> TestAiAsync(SettingsModel model, CancellationToken cancellationToken = default) =>
+        aiTester.TestAsync(ToAiOptions(model), cancellationToken);
 
     /// <summary>Problems that stop a save, one line each. Empty when the settings can be saved.</summary>
     public IReadOnlyList<string> Validate(SettingsModel model)
@@ -123,6 +163,29 @@ public sealed class SettingsService(
         if (model.Provider == DatabaseProvider.PostgreSQL && string.IsNullOrWhiteSpace(model.Username))
         {
             problems.Add("Enter the PostgreSQL username.");
+        }
+
+        if (model.AiProvider != AiProvider.None)
+        {
+            if (ChatClientFactory.Incomplete(ToAiOptions(model)) is { } aiProblem)
+            {
+                problems.Add("AI: " + aiProblem);
+            }
+
+            if (model.AiMaxOutputTokens is < 16 or > 64000)
+            {
+                problems.Add("AI: the reply limit is 16 to 64,000 tokens.");
+            }
+
+            if (model.AiEmbeddingEndpoint.Trim().Length > 0 && !Uri.TryCreate(model.AiEmbeddingEndpoint.Trim(), UriKind.Absolute, out _))
+            {
+                problems.Add("AI: the embedding server should be an address such as http://localhost:11434/v1.");
+            }
+
+            if (model.AiEmbeddingModel.Trim().Length > 0 && ToAiOptionsWithoutKeys(model).ResolvedEmbeddingEndpoint is null)
+            {
+                problems.Add("AI: Anthropic has no embeddings; enter an OpenAI-compatible embedding server, or clear the embedding model.");
+            }
         }
 
         return problems;
@@ -181,6 +244,18 @@ public sealed class SettingsService(
                 credentials.Write(target, candidate.Username, candidate.Password);
             }
 
+            // AI keys go to Credential Manager per server; the settings file only says which server.
+            var aiOptions = ToAiOptionsWithoutKeys(model);
+            if (model.AiApiKey.Length > 0)
+            {
+                credentials.Write(CredentialStore.AiTarget(CredentialStore.AiChatEndpoint(aiOptions.Provider, aiOptions.Endpoint)), "api-key", model.AiApiKey);
+            }
+
+            if (model.AiEmbeddingApiKey.Length > 0 && aiOptions.ResolvedEmbeddingEndpoint is { } embeddingServer)
+            {
+                credentials.Write(CredentialStore.AiTarget(embeddingServer), "api-key", model.AiEmbeddingApiKey);
+            }
+
             await UserSettingsFile.UpdateAsync(root =>
             {
                 var db = UserSettingsFile.Section(root, DatabaseOptions.SectionName);
@@ -197,6 +272,17 @@ public sealed class SettingsService(
                 app["StellarisFolder"] = model.StellarisFolder;
                 app["RebuildEveryMonths"] = model.RebuildEveryMonths;
                 app["BookmarkEveryYears"] = model.BookmarkEveryYears;
+
+                var aiSection = UserSettingsFile.Section(root, AiOptions.SectionName);
+                aiSection["Provider"] = aiOptions.Provider.ToString();
+                aiSection["Preset"] = aiOptions.Preset;
+                aiSection["Endpoint"] = aiOptions.Endpoint;
+                aiSection["Model"] = aiOptions.Model;
+                aiSection["MaxOutputTokens"] = aiOptions.MaxOutputTokens;
+                aiSection["EmbeddingEndpoint"] = aiOptions.EmbeddingEndpoint;
+                aiSection["EmbeddingModel"] = aiOptions.EmbeddingModel;
+                aiSection.Remove("ApiKey");
+                aiSection.Remove("EmbeddingApiKey");
             }, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -233,6 +319,40 @@ public sealed class SettingsService(
         else if (CredentialStore.DatabaseTarget(options) != CredentialStore.DatabaseTarget(current))
         {
             options.Password = TryRead(CredentialStore.DatabaseTarget(options)) ?? string.Empty;
+        }
+
+        return options;
+    }
+
+    /// <summary>The AI settings the model describes, with no keys.</summary>
+    private static AiOptions ToAiOptionsWithoutKeys(SettingsModel model) => new()
+    {
+        Provider = model.AiProvider,
+        Preset = model.AiPreset,
+        Endpoint = model.AiProvider == AiProvider.OpenAICompatible ? model.AiEndpoint.Trim() : string.Empty,
+        Model = model.AiModel.Trim(),
+        MaxOutputTokens = model.AiMaxOutputTokens,
+        EmbeddingEndpoint = model.AiEmbeddingEndpoint.Trim(),
+        EmbeddingModel = model.AiEmbeddingModel.Trim(),
+    };
+
+    /// <summary>
+    /// The AI settings the model describes, keys included: a key typed in the form, else the one saved
+    /// for that server, so a test runs on exactly what would be saved.
+    /// </summary>
+    private AiOptions ToAiOptions(SettingsModel model)
+    {
+        var options = ToAiOptionsWithoutKeys(model);
+        options.ApiKey = model.AiApiKey.Length > 0
+            ? model.AiApiKey
+            : TryRead(CredentialStore.AiTarget(CredentialStore.AiChatEndpoint(options.Provider, options.Endpoint))) ?? string.Empty;
+
+        if (options.ResolvedEmbeddingEndpoint is { } embeddings)
+        {
+            var sameServer = CredentialStore.AiTarget(embeddings) == CredentialStore.AiTarget(CredentialStore.AiChatEndpoint(options.Provider, options.Endpoint));
+            options.EmbeddingApiKey = model.AiEmbeddingApiKey.Length > 0 ? model.AiEmbeddingApiKey
+                : sameServer ? options.ApiKey
+                : TryRead(CredentialStore.AiTarget(embeddings)) ?? string.Empty;
         }
 
         return options;

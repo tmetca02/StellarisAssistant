@@ -2,10 +2,11 @@
 @implements IDisposable
 @inject BoardState BoardState
 @inject AlertState AlertState
+@inject LayoutPreferences Layout
 @inject Microsoft.Extensions.Options.IOptionsMonitor<AssistantOptions> Options
 
 @* Chat beside the board on a wide side monitor; stacked (board first) on a narrow or portrait one. *@
-<div class="workspace">
+<div class="workspace" style="--side-width: @(Layout.SideWidth)px">
     <div class="board-host">
         @if (BoardState.Board is { } board)
         {
@@ -37,6 +38,13 @@
         }
     </div>
 
+    @* Drag (or focus and use the arrow keys) to resize the right column. *@
+    <div class="splitter @(_dragging ? "dragging" : "")" role="separator" tabindex="0"
+         aria-orientation="vertical" aria-label="Resize the alerts and chat column"
+         aria-valuemin="@LayoutPreferences.MinSideWidth" aria-valuemax="@LayoutPreferences.MaxSideWidth" aria-valuenow="@Layout.SideWidth"
+         title="Drag to resize · double-click to reset"
+         @onpointerdown="StartDrag" @onkeydown="OnSplitterKey" @ondblclick="() => Layout.SetSideWidthAsync(LayoutPreferences.DefaultSideWidth)"></div>
+
     <div class="side">
         @if (BoardState.GameId is not null)
         {
@@ -49,12 +57,15 @@
                          OnShowResolved="AlertState.ShowResolvedAsync" />
         }
 
-        <aside class="chat" aria-label="Chat">
-            <h2>Chat</h2>
-            <p class="muted">The AI chat arrives in Phase 5. Everything on the board works without it.</p>
-        </aside>
+        <ChatPanel />
     </div>
 </div>
+
+@if (_dragging)
+{
+    @* Covers the page while dragging, so the pointer is tracked even over the board or the chat. *@
+    <div class="drag-capture" @onpointermove="Drag" @onpointerup="EndDrag" @onpointerleave="EndDrag"></div>
+}
 
 @code {
     private string SaveFolder => SaveWatcherService.ResolveFolder(Options.CurrentValue);
@@ -75,10 +86,48 @@
         }
     }
 
+    private bool _dragging;
+    private double _dragStartX;
+    private int _dragStartWidth;
+
+    private void StartDrag(PointerEventArgs e)
+    {
+        _dragging = true;
+        _dragStartX = e.ClientX;
+        _dragStartWidth = Layout.SideWidth;
+    }
+
+    // The column is on the right: dragging the edge left makes it wider.
+    private void Drag(PointerEventArgs e)
+    {
+        if (_dragging)
+        {
+            Layout.PreviewSideWidth(_dragStartWidth + (int)Math.Round(_dragStartX - e.ClientX));
+        }
+    }
+
+    private async Task EndDrag()
+    {
+        if (_dragging)
+        {
+            _dragging = false;
+            await Layout.SaveAsync();
+        }
+    }
+
+    private Task OnSplitterKey(KeyboardEventArgs e) => e.Key switch
+    {
+        "ArrowLeft" => Layout.SetSideWidthAsync(Layout.SideWidth + (e.ShiftKey ? 80 : 20)),
+        "ArrowRight" => Layout.SetSideWidthAsync(Layout.SideWidth - (e.ShiftKey ? 80 : 20)),
+        "Home" => Layout.SetSideWidthAsync(LayoutPreferences.DefaultSideWidth),
+        _ => Task.CompletedTask,
+    };
+
     protected override async Task OnInitializedAsync()
     {
         BoardState.Changed += OnChanged;
         AlertState.Changed += OnChanged;
+        Layout.Changed += OnChanged;
         await AlertState.ReloadAsync();
     }
 
@@ -88,5 +137,6 @@
     {
         BoardState.Changed -= OnChanged;
         AlertState.Changed -= OnChanged;
+        Layout.Changed -= OnChanged;
     }
 }

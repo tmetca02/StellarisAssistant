@@ -1,5 +1,6 @@
 ﻿@page "/settings"
 @using System.Text.Json
+@using StellarisAssistant.AI
 @using StellarisAssistant.Database.Configuration
 @using StellarisAssistant.Database.Models
 @using StellarisAssistant.Services.Ingestion
@@ -7,6 +8,7 @@
 @inject FolderPicker Folders
 @inject IGameDataProvider GameData
 @inject DatabaseInitializer Initializer
+@inject StellarisAssistant.Services.Chat.IAiMemoryService Memories
 
 <h1>Settings</h1>
 
@@ -140,6 +142,136 @@
         }
     </section>
 
+    <section class="card" aria-labelledby="ai-h">
+        <h2 id="ai-h">AI assistant</h2>
+        <p class="hint">Optional. The board, alerts and rule checks never need it; chat and rule drafting do.</p>
+
+        <div class="grid">
+            <div>
+                <label for="ai-provider">Provider</label>
+                <select id="ai-provider" @bind="_model.AiProvider" @bind:after="OnProviderChanged">
+                    <option value="@AiProvider.None">None (AI off)</option>
+                    <option value="@AiProvider.OpenAICompatible">OpenAI-compatible</option>
+                    <option value="@AiProvider.Anthropic">Anthropic</option>
+                </select>
+            </div>
+            @if (_model.AiProvider == AiProvider.OpenAICompatible)
+            {
+                <div>
+                    <label for="ai-preset">Server</label>
+                    <select id="ai-preset" @bind="_model.AiPreset" @bind:after="ApplyPreset">
+                        @foreach (var preset in AiPresets.All)
+                        {
+                            <option value="@preset.Name">@preset.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="span">
+                    <label for="ai-endpoint">Address</label>
+                    <input id="ai-endpoint" @bind="_model.AiEndpoint" @bind:event="oninput" placeholder="http://localhost:11434/v1" />
+                    <p class="hint">The server's OpenAI-compatible base URL, usually ending in /v1.</p>
+                </div>
+            }
+        </div>
+
+        @if (_model.AiProvider != AiProvider.None)
+        {
+            <div class="grid">
+                <div>
+                    <label for="ai-model">Model</label>
+                    <input id="ai-model" @bind="_model.AiModel" @bind:event="oninput" placeholder="@ExampleModel" />
+                </div>
+                <div>
+                    <label for="ai-max">Reply limit (tokens)</label>
+                    <input id="ai-max" type="number" min="16" max="64000" @bind="_model.AiMaxOutputTokens" @bind:event="oninput" />
+                </div>
+                <div class="span">
+                    <label for="ai-key">API key</label>
+                    <input id="ai-key" type="password" autocomplete="new-password" @bind="_model.AiApiKey" @bind:event="oninput"
+                           placeholder="@(SettingsService.HasSavedAiKey(_model) ? "Saved in Windows Credential Manager (type to replace)" : KeyPlaceholder)" />
+                    <p class="hint">Stored in Windows Credential Manager for this server, never in a settings file.</p>
+                </div>
+            </div>
+
+            <p class="label">Embeddings (reference search)</p>
+            <div class="grid">
+                <div>
+                    <label for="ai-emb-endpoint">Embedding server</label>
+                    <input id="ai-emb-endpoint" @bind="_model.AiEmbeddingEndpoint" @bind:event="oninput"
+                           placeholder="@(_model.AiProvider == AiProvider.OpenAICompatible ? "Same as the chat server" : "http://localhost:11434/v1")" />
+                </div>
+                <div>
+                    <label for="ai-emb-model">Embedding model</label>
+                    <input id="ai-emb-model" @bind="_model.AiEmbeddingModel" @bind:event="oninput" placeholder="@ExampleEmbeddingModel" />
+                </div>
+                @if (SettingsService.HasSeparateEmbeddingServer(_model))
+                {
+                    <div class="span">
+                        <label for="ai-emb-key">Embedding server API key</label>
+                        <input id="ai-emb-key" type="password" autocomplete="new-password" @bind="_model.AiEmbeddingApiKey" @bind:event="oninput"
+                               placeholder="@(SettingsService.HasSavedEmbeddingKey(_model) ? "Saved in Windows Credential Manager (type to replace)" : "Not needed for Ollama or LM Studio")" />
+                    </div>
+                }
+            </div>
+            <p class="hint">Leave the model blank to skip embeddings: reference search then uses full-text matching only.@(_model.AiProvider == AiProvider.Anthropic ? " Anthropic has no embeddings, so they come from a separate OpenAI-compatible server." : "")</p>
+
+            <div class="row actions">
+                <button type="button" class="btn" @onclick="TestAiAsync" disabled="@_busy">Test AI connection</button>
+                @if (_aiTest is not null)
+                {
+                    <span class="@(_aiTest.Succeeded ? "ok" : "bad")" role="status">@_aiTest.Summary</span>
+                }
+            </div>
+            @if (_aiTest is not null)
+            {
+                <ul class="steps">
+                    @foreach (var step in _aiTest.Steps)
+                    {
+                        <li class="@(step.Skipped ? "muted" : step.Passed ? "ok" : "bad")">
+                            <span aria-hidden="true">@(step.Skipped ? "–" : step.Passed ? "✓" : "✗")</span>
+                            <span class="sr-only">@(step.Skipped ? "Skipped" : step.Passed ? "Passed" : "Failed"):</span>
+                            <strong>@step.Name</strong> · @step.Detail
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </section>
+
+    <section class="card" aria-labelledby="memory-h">
+        <h2 id="memory-h">AI memory</h2>
+        <p class="hint">What the assistant chose to remember while chatting: your preferences (all games) and each game's plans. It sees these at the start of every chat. Delete anything that's wrong or that you'd rather it forgot.</p>
+
+        @if (_memories is null)
+        {
+            <p class="muted">Loading…</p>
+        }
+        else if (_memories.Count == 0)
+        {
+            <p class="muted">Nothing remembered yet.</p>
+        }
+        else
+        {
+            <ul class="memories">
+                @foreach (var memory in _memories)
+                {
+                    <li>
+                        <div>
+                            <span class="tag">@(memory.IsForAllGames ? "All games" : memory.GameName ?? "A game")</span>
+                            @memory.Content
+                            <span class="muted small">@(memory.CreatedGameDate ?? memory.CreatedAt.ToLocalTime().ToString("d"))</span>
+                        </div>
+                        <button type="button" class="btn" @onclick="() => ForgetAsync(memory.MemoryId)" aria-label="@($"Delete memory: {memory.Content}")">Delete</button>
+                    </li>
+                }
+            </ul>
+        }
+        @if (_memoryError is not null)
+        {
+            <p class="bad" role="alert">@_memoryError</p>
+        }
+    </section>
+
     <section class="card" aria-labelledby="about-h">
         <h2 id="about-h">About</h2>
         <dl class="about">
@@ -187,6 +319,9 @@
     private string _saved = string.Empty;
     private string? _gameFolderInUse;
     private DatabaseConnectionTest? _test;
+    private AiConnectionTest? _aiTest;
+    private IReadOnlyList<StellarisAssistant.Core.AiMemory>? _memories;
+    private string? _memoryError;
     private SettingsSaveResult? _result;
     private IReadOnlyList<string> _problems = [];
     private bool _busy;
@@ -195,9 +330,84 @@
 
     private bool IsDirty => Snapshot(_model) != _saved;
 
+    private string ExampleModel => _model.AiProvider == AiProvider.Anthropic
+        ? AiPresets.AnthropicExampleModel
+        : AiPresets.Find(_model.AiPreset).ExampleModel is { Length: > 0 } example ? example : "model id";
+
+    private string ExampleEmbeddingModel => AiPresets.Find(_model.AiPreset).ExampleEmbeddingModel is { Length: > 0 } example
+        ? example
+        : AiPresets.Ollama.ExampleEmbeddingModel;
+
+    private string KeyPlaceholder => _model.AiProvider == AiProvider.OpenAICompatible && !AiPresets.Find(_model.AiPreset).NeedsKey
+        ? "Not needed for a local server"
+        : "";
+
+    private void OnProviderChanged()
+    {
+        _aiTest = null;
+        if (_model.AiProvider == AiProvider.OpenAICompatible && _model.AiEndpoint.Length == 0)
+        {
+            ApplyPreset();
+        }
+    }
+
+    /// <summary>Fills the address from the picked preset (Custom leaves it for the user).</summary>
+    private void ApplyPreset()
+    {
+        _aiTest = null;
+        var preset = AiPresets.Find(_model.AiPreset);
+        if (preset.Endpoint.Length > 0)
+        {
+            _model.AiEndpoint = preset.Endpoint;
+        }
+    }
+
+    private async Task LoadMemoriesAsync()
+    {
+        try
+        {
+            _memories = await Memories.GetAsync(null);
+            _memoryError = null;
+        }
+        catch (Exception ex)
+        {
+            _memories = [];
+            _memoryError = $"Couldn't load the memories: {ex.Message}";
+        }
+    }
+
+    private async Task ForgetAsync(long memoryId)
+    {
+        try
+        {
+            await Memories.DeleteAsync(memoryId);
+        }
+        catch (Exception ex)
+        {
+            _memoryError = $"Couldn't delete it: {ex.Message}";
+        }
+
+        await LoadMemoriesAsync();
+    }
+
+    private async Task TestAiAsync()
+    {
+        _busy = true;
+        _aiTest = null;
+        try
+        {
+            _aiTest = await SettingsService.TestAiAsync(_model);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         Load();
+        await LoadMemoriesAsync();
         // Loading the game's localisation can take a few seconds the first time: off the UI thread.
         _gameFolderInUse = await Task.Run(() => GameData.Get().Folder ?? string.Empty);
     }
@@ -214,6 +424,7 @@
         _problems = [];
         _result = null;
         _test = null;
+        _aiTest = null;
     }
 
     private async Task BrowseSaveFolder()
@@ -265,6 +476,8 @@
             {
                 // The new password is in Credential Manager now; don't keep it in the form.
                 _model.Password = string.Empty;
+                _model.AiApiKey = string.Empty;
+                _model.AiEmbeddingApiKey = string.Empty;
                 _saved = Snapshot(_model);
                 _gameFolderInUse = await Task.Run(() => GameData.Get().Folder ?? string.Empty);
             }

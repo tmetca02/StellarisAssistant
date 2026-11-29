@@ -19,6 +19,7 @@ internal static class DataSourceFactory
     builder.MapEnum<RefKind>("ref_kind");
     builder.MapEnum<AlertSeverity>("alert_severity");
     builder.MapEnum<AlertStatus>("alert_status");
+    builder.MapEnum<ChatEntryKind>("chat_entry_kind");
 
     return builder.Build();
   }

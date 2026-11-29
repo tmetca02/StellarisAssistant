@@ -13,4 +13,10 @@ public sealed class AssistantOptions
 
     /// <summary>Rebuild the sector board at most every N in-game months.</summary>
     public int RebuildEveryMonths { get; set; } = 12;
+
+    /// <summary>Width of the Games page's right column (alerts and chat), in pixels; set by dragging its edge.</summary>
+    public int SidePanelWidth { get; set; } = Services.LayoutPreferences.DefaultSideWidth;
+
+    /// <summary>The navigation rail shows icons only.</summary>
+    public bool RailCollapsed { get; set; }
 }

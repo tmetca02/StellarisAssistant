@@ -1,9 +1,31 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    The optional AI layer: chat and embedding clients behind Microsoft.Extensions.AI (IChatClient,
+    IEmbeddingGenerator), the connection test, and later the agent tools. Nothing outside this project
+    and the chat UI depends on it: with the provider set to None the app works without it.
+    Pin these versions per release; the Anthropic SDK is still in beta.
+  -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.14.0" />
+    <PackageReference Include="Microsoft.Extensions.AI" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The agent tools are plain methods in Services (GameTools); this project only exposes them to the model. -->
+    <ProjectReference Include="..\StellarisAssistant.Services\StellarisAssistant.Services.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StellarisAssistant.AI.Tests" />
+  </ItemGroup>
 
 </Project>

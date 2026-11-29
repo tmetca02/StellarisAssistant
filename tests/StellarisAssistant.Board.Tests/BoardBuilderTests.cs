@@ -102,7 +102,8 @@ public class BoardBuilderTests
     Assert.Equal(-30, energy.Market);
     Assert.Equal(35, board.Economy.Single(e => e.Resource == "minerals").Net);
 
-    var market = Assert.NotNull(board.Market);
+    var market = board?.Market;
+    Assert.NotNull(market);
     Assert.Equal(new[] { "energy", "minerals" }, market.Orders.Select(o => o.Resource));
     Assert.Equal((21.0, 20.0), (market.TradeEarned, market.TradeSpent));
     Assert.Null(Build().Market);
@@ -186,7 +187,8 @@ public class BoardBuilderTests
     Assert.Equal(FlagSeverity.Critical, sildor.Flags[0].Severity);
     Assert.Equal("Stability 25", sildor.Flags[0].Text);
     Assert.Contains(sildor.Flags, f => f.Text == "Amenities -3");
-    Assert.Empty(board.Sectors.SelectMany(s => s.Planets).Single(p => p.Name == "Vex").Flags.Where(f => f.Severity > FlagSeverity.Info));
+    var flags = board.Sectors.SelectMany(s => s.Planets).Single(p => p.Name == "Vex").Flags;
+    Assert.DoesNotContain(flags, f => f.Severity > FlagSeverity.Info);
     Assert.Equal(2, board.Colonies);
   }
 

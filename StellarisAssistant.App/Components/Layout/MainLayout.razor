@@ -3,6 +3,7 @@
 @inject BoardState BoardState
 @inject AlertState AlertState
 @inject NavigationManager Navigation
+@inject LayoutPreferences Layout
 
 <div class="shell">
     <header class="topbar">
@@ -18,11 +19,29 @@
         }
     </header>
     <div class="body">
-        <nav class="rail" aria-label="Main">
-            <NavLink class="rail-link" href="" Match="NavLinkMatch.All">Games</NavLink>
-            <NavLink class="rail-link" href="library">Empire Library</NavLink>
-            <NavLink class="rail-link" href="reference">Reference</NavLink>
-            <NavLink class="rail-link" href="settings">Settings</NavLink>
+        <nav class="rail @(Layout.RailCollapsed ? "collapsed" : "")" aria-label="Main">
+            <button type="button" class="rail-toggle" @onclick="Layout.ToggleRailAsync"
+                    aria-expanded="@(Layout.RailCollapsed ? "false" : "true")"
+                    aria-label="@(Layout.RailCollapsed ? "Show navigation labels" : "Collapse navigation to icons")"
+                    title="@(Layout.RailCollapsed ? "Expand" : "Collapse")">
+                <span aria-hidden="true">@(Layout.RailCollapsed ? "»" : "«")</span>
+            </button>
+            <NavLink class="rail-link" href="" Match="NavLinkMatch.All" title="Games">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" /><ellipse cx="12" cy="12" rx="10.5" ry="3.5" transform="rotate(-20 12 12)" /></svg>
+                <span class="label">Games</span>
+            </NavLink>
+            <NavLink class="rail-link" href="library" title="Empire Library">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5c-.8 0-1.5-.7-1.5-1.5z" /><path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z" /></svg>
+                <span class="label">Empire Library</span>
+            </NavLink>
+            <NavLink class="rail-link" href="reference" title="Reference">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5.5 5.5" /></svg>
+                <span class="label">Reference</span>
+            </NavLink>
+            <NavLink class="rail-link" href="settings" title="Settings">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
+                <span class="label">Settings</span>
+            </NavLink>
         </nav>
         <main class="content">
             @Body
@@ -53,6 +72,7 @@
     {
         BoardState.Changed += OnChanged;
         AlertState.Changed += OnChanged;
+        Layout.Changed += OnChanged;
     }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
@@ -61,5 +81,6 @@
     {
         BoardState.Changed -= OnChanged;
         AlertState.Changed -= OnChanged;
+        Layout.Changed -= OnChanged;
     }
 }
