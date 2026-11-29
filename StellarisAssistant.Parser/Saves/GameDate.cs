@@ -23,6 +23,13 @@ public readonly record struct GameDate(int Year, int Month, int Day) : IComparab
 
   public GameDate AddYears(int years) => this with { Year = Year + years };
 
+  /// <summary>Months later (or earlier, if negative); the day stays (every month has 30 days).</summary>
+  public GameDate AddMonths(int months)
+  {
+    var index = Year * 12 + (Month - 1) + months;
+    return this with { Year = index / 12, Month = index % 12 + 1 };
+  }
+
   /// <summary>Whole years from this date to <paramref name="later"/> (0 if it isn't later).</summary>
   public int YearsUntil(GameDate later)
   {

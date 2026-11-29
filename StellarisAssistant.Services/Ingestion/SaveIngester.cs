@@ -1,13 +1,20 @@
 ﻿using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using StellarisAssistant.Parser.Model;
 using StellarisAssistant.Parser.Saves;
+using StellarisAssistant.Services.Alerts;
 using StellarisAssistant.Services.Games;
 using StellarisAssistant.Services.Snapshots;
 using StellarisAssistant.Services.State;
 
 namespace StellarisAssistant.Services.Ingestion;
 
-internal sealed class SaveIngester(IGameDataProvider gameData, IGameService games, ISnapshotService snapshots) : ISaveIngester
+internal sealed class SaveIngester(
+  IGameDataProvider gameData,
+  IGameService games,
+  ISnapshotService snapshots,
+  IAlertService alerts,
+  ILogger<SaveIngester> logger) : ISaveIngester
 {
   public async Task<SaveIngestResult> IngestAsync(SaveFileInfo file, CancellationToken cancellationToken = default)
   {
@@ -38,6 +45,21 @@ internal sealed class SaveIngester(IGameDataProvider gameData, IGameService game
       _ => SaveIngestOutcome.Stored,
     };
 
-    return new SaveIngestResult(outcome, file.Campaign, write.GameDate, extracted.GameVersion, gameId, write, timer.Elapsed);
+    // Alerts are derived from the stored save: a detector failing mustn't lose the save, so it's
+    // logged and the next save tries again (it sees the full state, not a difference).
+    AlertRunResult? alertRun = null;
+    if (outcome == SaveIngestOutcome.Stored)
+    {
+      try
+      {
+        alertRun = await alerts.DetectAsync(gameId, extracted.State, write.PreviousState, cancellationToken);
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException)
+      {
+        logger.LogError(ex, "Alert detection failed for {Campaign} {GameDate}", file.Campaign, write.GameDate);
+      }
+    }
+
+    return new SaveIngestResult(outcome, file.Campaign, write.GameDate, extracted.GameVersion, gameId, write, timer.Elapsed, alertRun);
   }
 }

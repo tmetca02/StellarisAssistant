@@ -175,3 +175,7 @@
     cursor: pointer;
 }
 .year[aria-pressed="true"] { background: #0F2E2B; border-color: #2B5D58; color: #99F6E4; font-weight: 600; }
+.year:disabled { cursor: default; color: #5B6680; border-style: dashed; background: none; }
+
+.market { margin: 8px 0 0; }
+.tag.fallen { background: #221A33; border-color: #4A3A6B; color: #C4B5FD; }

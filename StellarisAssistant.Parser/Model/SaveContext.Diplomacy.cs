@@ -56,6 +56,7 @@ public sealed partial class SaveContext
   {
     var player = Save.PlayerCountryId;
     var neighbors = new List<Neighbor>();
+    var intel = GetIntel();
 
     foreach (var relation in PlayerCountry?.Get("relations_manager")?.All("relation") ?? [])
     {
@@ -85,7 +86,8 @@ public sealed partial class SaveContext
         country.Float("economy_power"),
         country.Float("tech_power"),
         relation.Str("embassy") == "yes",
-        AgreementKeys.Where(k => relation.Str(k) == "yes" || relation.Has(k + "_date")).Select(LocalisationTable.Pretty).ToList()));
+        AgreementKeys.Where(k => relation.Str(k) == "yes" || relation.Has(k + "_date")).Select(LocalisationTable.Pretty).ToList(),
+        intel.GetValueOrDefault(id)));
     }
 
     return Disambiguate(neighbors.OrderByDescending(n => n.IsRegularEmpire).ToList());

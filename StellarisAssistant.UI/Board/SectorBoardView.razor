@@ -65,7 +65,16 @@
             <h3 id="econ-h">Economy · monthly</h3>
             <table class="econ">
                 <thead>
-                    <tr><th scope="col">Resource</th><th scope="col" class="num">Net</th><th scope="col" class="num">Change</th><th scope="col" class="num">Stored</th></tr>
+                    <tr>
+                        <th scope="col">Resource</th>
+                        <th scope="col" class="num">Net</th>
+                        @if (HasMarket)
+                        {
+                            <th scope="col" class="num" title="Monthly market orders, already counted in Net">Market</th>
+                        }
+                        <th scope="col" class="num">Change</th>
+                        <th scope="col" class="num">Stored</th>
+                    </tr>
                 </thead>
                 <tbody>
                     @foreach (var line in Board.Economy)
@@ -73,6 +82,10 @@
                         <tr>
                             <th scope="row">@line.Label</th>
                             <td class="num @Tone(line.Net)">@BoardBuilder.Signed(line.Net)</td>
+                            @if (HasMarket)
+                            {
+                                <td class="num @(line.Market == 0 ? "muted" : Tone(line.Market))">@(line.Market == 0 ? "–" : BoardBuilder.Signed(line.Market))</td>
+                            }
                             <td class="num muted">@(line.NetChange is double c ? BoardBuilder.Signed(c) : "–")</td>
                             <td class="num">
                                 @BoardBuilder.Compact(line.Stockpile)
@@ -86,7 +99,7 @@
                 </tbody>
                 <tbody>
                     <tr class="group">
-                        <th scope="rowgroup" colspan="4">
+                        <th scope="rowgroup" colspan="@(HasMarket ? 5 : 4)">
                             Research · @BoardBuilder.Compact(Board.Research.Total) a month
                             @if (Board.Research.TotalChange is double rc)
                             {
@@ -99,12 +112,26 @@
                         <tr>
                             <th scope="row">@line.Label</th>
                             <td class="num @Tone(line.Net)">@BoardBuilder.Signed(line.Net)</td>
+                            @if (HasMarket)
+                            {
+                                <td class="num muted">–</td>
+                            }
                             <td class="num muted">@(line.NetChange is double c ? BoardBuilder.Signed(c) : "–")</td>
                             <td class="num">@BoardBuilder.Compact(line.Stockpile)</td>
                         </tr>
                     }
                 </tbody>
             </table>
+            @if (Board.Market is { } market)
+            {
+                <p class="muted small market">
+                    Market orders a month:
+                    @string.Join(", ", market.Orders.Select(o => o.Bought > 0 && o.Sold > 0
+                        ? $"buying {BoardBuilder.Compact(o.Bought)} and selling {BoardBuilder.Compact(o.Sold)} {o.Label.ToLowerInvariant()}"
+                        : o.Bought > 0 ? $"buying {BoardBuilder.Compact(o.Bought)} {o.Label.ToLowerInvariant()}" : $"selling {BoardBuilder.Compact(o.Sold)} {o.Label.ToLowerInvariant()}"))
+                    · trade @BoardBuilder.Signed(market.TradeEarned) earned, @BoardBuilder.Signed(-market.TradeSpent) spent
+                </p>
+            }
             @if (Board.DeficitCharge > 0 || Board.GameDeficitCharge > 0)
             {
                 <p class="muted small deficit">
@@ -116,6 +143,46 @@
                 </p>
             }
         </section>
+
+        @if (Board.StrategicResources.Count > 0)
+        {
+            <section class="panel" aria-labelledby="strategic-h">
+                <h3 id="strategic-h">Strategic resources · monthly</h3>
+                <table class="econ">
+                    <thead>
+                        <tr>
+                            <th scope="col">Resource</th>
+                            <th scope="col" class="num">Net</th>
+                            @if (HasStrategicMarket)
+                            {
+                                <th scope="col" class="num" title="Monthly market orders, already counted in Net">Market</th>
+                            }
+                            <th scope="col" class="num">Stored</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in Board.StrategicResources)
+                        {
+                            <tr>
+                                <th scope="row">@line.Label</th>
+                                <td class="num @Tone(line.Net)">@BoardBuilder.Signed(line.Net)</td>
+                                @if (HasStrategicMarket)
+                                {
+                                    <td class="num @(line.Market == 0 ? "muted" : Tone(line.Market))">@(line.Market == 0 ? "–" : BoardBuilder.Signed(line.Market))</td>
+                                }
+                                <td class="num">
+                                    @BoardBuilder.Compact(line.Stockpile)
+                                    @if (line.RunwayMonths is double runway)
+                                    {
+                                        <span class="runway @(runway < 12 ? "bad" : "warn")" title="Months until this runs out at the current rate">@RunwayText(runway)</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+        }
 
         <section class="panel" aria-labelledby="military-h">
             <h3 id="military-h">Fleets</h3>
@@ -145,7 +212,7 @@
             <h3 id="threats-h">Threats</h3>
             @if (Board.Threats.Count == 0)
             {
-                <p class="muted">No known empire is both unfriendly and at least half our strength.</p>
+                <p class="muted">No known empire is both unfriendly and at least half our strength (as far as our intel shows).</p>
             }
             else
             {
@@ -154,8 +221,8 @@
                     {
                         <li>
                             <span class="name">@threat.Name</span>
-                            <span class="tag @(threat.Ratio >= 1 ? "bad" : "warn")">@threat.Strength</span>
-                            <span class="muted small">@BoardBuilder.Compact(threat.Power) power · @threat.Reason</span>
+                            <span class="tag @(threat.Ratio is null ? "" : threat.Ratio >= 1 ? "bad" : "warn")">@threat.Strength</span>
+                            <span class="muted small">@(threat.Power is { } power ? $"{BoardBuilder.Compact(power)} power" : "fleet not in our intel") · @threat.Reason</span>
                         </li>
                     }
                 </ul>
@@ -170,6 +237,10 @@
                     <li>
                         <span class="name">@line.Name</span>
                         <span class="num @Tone(line.Opinion)" title="Their opinion of us">@BoardBuilder.Signed(line.Opinion)</span>
+                        @if (line.Category is { } category)
+                        {
+                            <span class="tag fallen">@category</span>
+                        }
                         @if (line.IsRival)
                         {
                             <span class="tag bad">Rival</span>
@@ -261,10 +332,20 @@
             <div class="years">
                 @foreach (var year in Board.Timeline)
                 {
-                    <button type="button" class="year" aria-pressed="@(year.IsShown ? "true" : "false")"
-                            title="Show @year.LastDate" @onclick="() => OnPickDate.InvokeAsync(year.LastDate)">
-                        @year.Year
-                    </button>
+                    @if (year.IsAvailable)
+                    {
+                        <button type="button" class="year" aria-pressed="@(year.IsShown ? "true" : "false")"
+                                title="Show @year.LastDate" @onclick="() => OnPickDate.InvokeAsync(year.LastDate)">
+                            @year.Year
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="year" disabled
+                                title="No stored state for @year.Year: this game's history before deltas were kept only has its bookmark years">
+                            @year.Year
+                        </button>
+                    }
                 }
             </div>
         </nav>
@@ -272,6 +353,10 @@
 </section>
 
 @code {
+    // The market column only appears when there are orders, so the table stays narrow otherwise.
+    private bool HasMarket => Board.Economy.Any(l => l.Market != 0);
+    private bool HasStrategicMarket => Board.StrategicResources.Any(l => l.Market != 0);
+
     private const int DiplomacyRows = 8;
 
     private List<BoardFlag> _attention = [];

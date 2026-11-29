@@ -19,7 +19,8 @@ public sealed record ExtractedState(GameDate Date, string EmpireName, string Gam
 public static class StateExtractor
 {
   /// <summary>Bump when the layout changes, so readers can tell old documents apart.</summary>
-  public const int SchemaVersion = 1;
+  /// <remarks>2: neighbors carry intel; wars and claims on our systems added.</remarks>
+  public const int SchemaVersion = 2;
 
   public static ExtractedState Extract(SaveContext context)
   {
@@ -60,6 +61,8 @@ public static class StateExtractor
       ["civilian_ships"] = Keyed(context.GetCivilianShips(), s => s.Id),
       ["leaders"] = Keyed(context.GetLeaders(), l => l.Id),
       ["neighbors"] = Keyed(context.GetNeighbors(), n => n.Id),
+      ["wars"] = Keyed(context.GetWars(), w => w.Id),
+      ["claims"] = Keyed(context.GetClaimsOnUs(), c => $"{c.SystemId}:{c.ClaimantId}"),
       ["first_contacts"] = Node(context.GetFirstContacts()),
       ["trade_deals"] = Node(context.GetTradeDeals()),
       ["research"] = Node(research),

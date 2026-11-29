@@ -1,7 +1,7 @@
 ﻿namespace StellarisAssistant.Core;
 
 /// <summary>
-/// One narrow row per save, kept even after its delta is rolled up into a bookmark. Feeds charts,
+/// One narrow row per save, read without rebuilding any state. Feeds charts,
 /// the timeline and alerts without rebuilding state. Row of <c>snapshot_metrics</c>.
 /// </summary>
 public sealed record SnapshotMetrics

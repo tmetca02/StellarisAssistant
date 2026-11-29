@@ -22,6 +22,7 @@
     <ProjectReference Include="..\StellarisAssistant.Core\StellarisAssistant.Core.csproj" />
     <ProjectReference Include="..\StellarisAssistant.Database\StellarisAssistant.Database.csproj" />
     <ProjectReference Include="..\StellarisAssistant.Parser\StellarisAssistant.Parser.csproj" />
+    <ProjectReference Include="..\StellarisAssistant.Rules\StellarisAssistant.Rules.csproj" />
   </ItemGroup>
 
   <ItemGroup>

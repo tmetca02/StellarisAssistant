@@ -1,4 +1,4 @@
--- One narrow row per ingested save. Kept when deltas are rolled up into bookmarks, so charts and
+-- One narrow row per ingested save. Read without rebuilding any state, so charts and
 -- alert backtests still see every save. C#: StellarisAssistant.Core.SnapshotMetrics.
 CREATE TABLE IF NOT EXISTS snapshot_metrics
 (

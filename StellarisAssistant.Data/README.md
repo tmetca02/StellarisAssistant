@@ -86,6 +86,11 @@ previous save). `fn_jsonb_merge_patch` applies one patch and the aggregate `agg_
 folds a series of them, so `fn_get_state_at` rebuilds any date in one query. The C# twin that builds
 the patches is `StellarisAssistant.Services.State.JsonMergePatch`.
 
+Every delta is kept: a bookmark (every `BookmarkEveryYears`, default 10) only starts a new chain, so a
+rebuild never applies more than one decade of deltas. Games stored before deltas were kept (they were
+deleted when the next bookmark landed) have only their bookmarks for those decades; the board's
+timeline offers just the years that still have a stored state (`fn_get_snapshots`).
+
 ## Changing a function's return type
 
 `CREATE OR REPLACE` can't change a function's return type or argument types. Add a delta that
@@ -99,3 +104,24 @@ recreates it.
 - Parameters: `p_` prefix. Named constraints: `<table>_<column>_<kind>` (`games_save_folder_key`).
 - Enum types: singular snake_case (`game_status`).
 - Game reference data is not seeded here; it comes from `StellarisAssistant.Seeder`, per release.
+
+## Alerts
+
+After each stored save, the ingester runs the built-in detectors (`StellarisAssistant.Rules/Alerts`)
+over the new state and the one before it, and passes every condition found to `sp_apply_alerts` as one
+JSON array. Each condition has a **fingerprint** naming what it's about (`runway:minerals`,
+`stability:<colony id>`, `claims:<country id>`). The procedure:
+
+1. wakes snoozed alerts whose `snoozed_until` date has come,
+2. `MERGE`s the conditions into `alerts`: a fingerprint with an unresolved alert updates it (an
+   acknowledged alert that got more severe reopens); a new one inserts an open alert,
+3. resolves every unresolved alert the save no longer reports.
+
+`alerts_live_fingerprint_key` is a **partial unique index** (`WHERE status <> 'resolved'`): one
+unresolved alert per fingerprint, while resolved history can repeat it any number of times.
+`sp_set_alert_status` is the player's side (acknowledge, snooze until a date, reopen). Detectors get
+the live fingerprints too, for hysteresis: a raised alert holds until its figure clears by a margin,
+so a value hovering at a threshold doesn't raise and resolve on alternate saves.
+
+Detectors only see other empires through the intel filter (`StellarisAssistant.Rules/Intel`): fleet,
+economy and tech power stay hidden below the intel the game needs to show them.

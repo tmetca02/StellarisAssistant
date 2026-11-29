@@ -1,6 +1,7 @@
 -- Stores one ingested save and refreshes current_state, in the caller's transaction.
 --
---   bookmark: p_payload is the full state. Deltas before it are deleted (rolled up).
+--   bookmark: p_payload is the full state. Earlier deltas are kept: every save stays rebuildable
+--             (the timeline and the alert backtests need them), and a bookmark only starts a new chain.
 --   delta:    p_payload is a merge patch against current_state. p_previous_date must be the date of
 --             the state the patch was computed against; if another save got in first, this fails
 --             rather than applying the patch to the wrong base.
@@ -45,9 +46,6 @@ BEGIN
         INSERT INTO snapshots (game_id, game_date, kind, payload)
         VALUES (p_game_id, p_game_date, p_kind, p_payload)
         RETURNING snapshot_id INTO p_snapshot_id;
-
-        DELETE FROM snapshots AS s
-        WHERE s.game_id = p_game_id AND s.kind = 'delta' AND s.game_date < p_game_date;
 
         INSERT INTO current_state AS c (game_id, snapshot_id, game_date, last_bookmark_date, state)
         VALUES (p_game_id, p_snapshot_id, p_game_date, p_game_date, p_payload)

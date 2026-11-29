@@ -1,9 +1,22 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    Deterministic rules over a stored state: the intel filter, the alert detectors, and later the
+    empire-design rules engine. No database, no AI.
+  -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StellarisAssistant.Core\StellarisAssistant.Core.csproj" />
+    <ProjectReference Include="..\StellarisAssistant.Parser\StellarisAssistant.Parser.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StellarisAssistant.Rules.Tests" />
+  </ItemGroup>
 
 </Project>

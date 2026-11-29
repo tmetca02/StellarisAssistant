@@ -426,8 +426,11 @@ public sealed partial class SaveContext
       .ToList();
 
   /// <summary>Colonists are still arriving: the game books that growth under GROWTH_CAT_COLONIZATION.</summary>
+  // A colony being settled carries colonizing_species until it completes; its growth details are often
+  // empty then, so the colonization growth category alone misses it.
   private static bool IsColonizing(ClausewitzNode colony) =>
-    new[] { "current_month_growth_data", "last_month_growth_data" }
+    colony.Has("colonizing_species")
+    || new[] { "current_month_growth_data", "last_month_growth_data" }
       .SelectMany(key => KeyValuePairs(colony.Path(key, "current_month_growth_details")))
       .Any(p => p.Key.Value == "GROWTH_CAT_COLONIZATION");
 

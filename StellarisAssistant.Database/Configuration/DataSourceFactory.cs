@@ -17,6 +17,8 @@ internal static class DataSourceFactory
     builder.MapEnum<GameStatus>("game_status");
     builder.MapEnum<SnapshotKind>("snapshot_kind");
     builder.MapEnum<RefKind>("ref_kind");
+    builder.MapEnum<AlertSeverity>("alert_severity");
+    builder.MapEnum<AlertStatus>("alert_status");
 
     return builder.Build();
   }

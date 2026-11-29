@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using StellarisAssistant.Services.Alerts;
 using StellarisAssistant.Services.Boards;
 using StellarisAssistant.Services.Games;
 using StellarisAssistant.Services.Ingestion;
@@ -26,6 +27,7 @@ public static class ServiceCollectionExtensions
     services.AddScoped<ISaveIngester, SaveIngester>();
     services.AddScoped<IBoardService, BoardService>();
     services.AddScoped<IReferenceService, ReferenceService>();
+    services.AddScoped<IAlertService, AlertService>();
     return services;
   }
 }

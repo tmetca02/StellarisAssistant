@@ -29,7 +29,9 @@ public class BoardBuilderTests
           relation={ country=3 communications=yes rivalry=yes }
           relation={ country=4 communications=yes research_agreement=yes }
           relation={ country=5 communications=yes }
+          relation={ country=6 communications=yes }
         }
+        intel_manager={ intel={ { 3 { intel=35 } } { 4 { intel=60 } } { 5 { intel=50 } } { 6 { intel=12 } } } }
       }
       3={ name={ key="Reyenne Alliance" literal=yes } type="default" military_power=1500
           relations_manager={ relation={ country=0 relation_current=-40 } } }
@@ -37,6 +39,8 @@ public class BoardBuilderTests
           relations_manager={ relation={ country=0 relation_current=60 } } }
       5={ name={ key="Prism" literal=yes } type="crystal" military_power=9000
           relations_manager={ relation={ country=0 relation_current=-25 } } }
+      6={ name={ key="Kel Hegemony" literal=yes } type="default" military_power=80000
+          relations_manager={ relation={ country=0 relation_current=-10 } } }
     }
     colony={
       21={ carrier={ reference=7 } stability=25 free_amenities=-3 }
@@ -79,14 +83,86 @@ public class BoardBuilderTests
   }
 
   [Fact]
+  public void Shows_market_orders_in_the_economy()
+  {
+    var withOrders = Gamestate.Replace(
+      "balance={ planet_jobs={ energy=-50 minerals=20 physics_research=30 } } }",
+      """
+      balance={ planet_jobs={ energy=-50 minerals=20 physics_research=30 } }
+        trade_income={ monthly_trades={ minerals=15 trade=21 } }
+        trade_expenses={ monthly_trades={ energy=30 trade=20 } }
+        trade_balance={ monthly_trades={ energy=-30 minerals=15 trade=1 } } }
+      """);
+    Assert.NotEqual(Gamestate, withOrders);
+    var state = StateExtractor.Extract(new SaveContext(SaveGame.FromText(withOrders), LocalisationTable.Empty)).State;
+    var board = BoardBuilder.Build(7, JsonNode.Parse(state.ToJsonString())!.AsObject(), Metrics, isHistorical: false);
+
+    var energy = board.Economy.Single(e => e.Resource == "energy");
+    Assert.Equal(-80, energy.Net);
+    Assert.Equal(-30, energy.Market);
+    Assert.Equal(35, board.Economy.Single(e => e.Resource == "minerals").Net);
+
+    var market = Assert.NotNull(board.Market);
+    Assert.Equal(new[] { "energy", "minerals" }, market.Orders.Select(o => o.Resource));
+    Assert.Equal((21.0, 20.0), (market.TradeEarned, market.TradeSpent));
+    Assert.Null(Build().Market);
+  }
+
+  private static SectorBoard BuildFrom(string gamestate)
+  {
+    var state = StateExtractor.Extract(new SaveContext(SaveGame.FromText(gamestate), LocalisationTable.Empty)).State;
+    return BoardBuilder.Build(7, JsonNode.Parse(state.ToJsonString())!.AsObject(), Metrics, isHistorical: false);
+  }
+
+  [Fact]
+  public void Lists_strategic_resources_the_empire_has_or_uses()
+  {
+    var board = BuildFrom(Gamestate
+      .Replace("resources={ energy=300 minerals=1000 }", "resources={ energy=300 minerals=1000 volatile_motes=120 rare_crystals=0 }")
+      .Replace("planet_jobs={ energy=-50 minerals=20 physics_research=30 }", "planet_jobs={ energy=-50 minerals=20 physics_research=30 volatile_motes=-4 exotic_gases=2 }"));
+
+    // Rare crystals: none stored, none made or used, so left out.
+    Assert.Equal(new[] { "volatile_motes", "exotic_gases" }, board.StrategicResources.Select(s => s.Resource));
+    var motes = board.StrategicResources[0];
+    Assert.Equal((120.0, -4.0, 30.0), (motes.Stockpile, motes.Net, motes.RunwayMonths!.Value));
+    Assert.Null(motes.NetChange);
+    Assert.Empty(Build().StrategicResources);
+  }
+
+  [Fact]
+  public void Labels_fallen_empires_in_diplomacy()
+  {
+    var board = BuildFrom(Gamestate.Replace(
+      "3={ name={ key=\"Reyenne Alliance\" literal=yes } type=\"default\"",
+      "3={ name={ key=\"Reyenne Alliance\" literal=yes } type=\"fallen_empire\""));
+
+    Assert.Equal("Fallen Empire", board.Diplomacy.Single(d => d.Name == "Reyenne Alliance").Category);
+    Assert.Null(board.Diplomacy.Single(d => d.Name == "Pari Systems").Category);
+  }
+
+  [Fact]
   public void Lists_only_unfriendly_empires_as_threats()
   {
-    var threat = Assert.Single(Build().Threats);
+    var threats = Build().Threats;
 
     // Pari is stronger but friendly; Prism is space fauna; Reyenne is a rival, dislikes us and is stronger.
+    var threat = threats[0];
     Assert.Equal("Reyenne Alliance", threat.Name);
     Assert.Equal(1.5, threat.Ratio);
     Assert.StartsWith("Rival", threat.Reason);
+    Assert.Equal(2, threats.Count);
+  }
+
+  [Fact]
+  public void Hides_fleet_power_our_intel_does_not_reach()
+  {
+    // Kel dislikes us, but at intel 12 the game shows nothing of its fleet: listed last, without power.
+    var kel = Build().Threats[^1];
+
+    Assert.Equal("Kel Hegemony", kel.Name);
+    Assert.Null(kel.Power);
+    Assert.Null(kel.Ratio);
+    Assert.Equal("Unknown", kel.Strength);
   }
 
   [Fact]
@@ -94,8 +170,9 @@ public class BoardBuilderTests
   {
     var diplomacy = Build().Diplomacy;
 
-    Assert.Equal(2, diplomacy.Count);
-    Assert.All(diplomacy, d => Assert.NotEmpty(d.Agreements));
+    Assert.Equal(3, diplomacy.Count);
+    Assert.All(diplomacy.Take(2), d => Assert.NotEmpty(d.Agreements));
+    Assert.Equal("Kel Hegemony", diplomacy[2].Name);
     Assert.True(diplomacy.Single(d => d.Name == "Reyenne Alliance").IsRival);
   }
 
@@ -151,6 +228,26 @@ public class BoardBuilderTests
     Assert.Equal("2261.06.01", board.Timeline[1].LastDate);
     Assert.True(board.Timeline[1].IsShown);
   }
+
+  [Fact]
+  public void Timeline_offers_only_years_with_a_stored_state()
+  {
+    var state = StateExtractor.Extract(new SaveContext(SaveGame.FromText(Gamestate), LocalisationTable.Empty)).State;
+    SnapshotMetrics[] metrics =
+    [
+      new() { GameDate = "2250.01.01" }, new() { GameDate = "2255.06.01" }, new() { GameDate = "2260.01.01" },
+      new() { GameDate = "2261.03.01" }, new() { GameDate = "2261.06.01" },
+    ];
+
+    // 2255's delta was deleted under the old roll-up; 2261 has a delta for March but not June yet.
+    var board = BoardBuilder.Build(7, state, metrics, isHistorical: false, storedDates: ["2250.01.01", "2260.01.01", "2261.03.01"]);
+
+    Assert.Equal(new[] { 2250, 2255, 2260, 2261 }, board.Timeline.Select(t => t.Year));
+    Assert.False(board.Timeline[1].IsAvailable);
+    Assert.True(board.Timeline[2].IsAvailable);
+    Assert.Equal("2261.03.01", board.Timeline[3].LastDate);
+  }
+
 
   [Fact]
   public void Places_researched_technologies_by_discipline_and_tier()

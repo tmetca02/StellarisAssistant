@@ -62,6 +62,8 @@ public partial class App : Application
         // The board is shared by every view, so it's a singleton that also runs as a hosted service.
         builder.Services.AddSingleton<BoardState>();
         builder.Services.AddHostedService(services => services.GetRequiredService<BoardState>());
+        builder.Services.AddSingleton<AlertState>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<AlertState>());
 
         // Fully qualified: inside App, 'MainWindow' means the Application.MainWindow property.
         builder.Services.AddSingleton<global::StellarisAssistant.App.MainWindow>();

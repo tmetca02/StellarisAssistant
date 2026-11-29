@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using StellarisAssistant.Core;
 using StellarisAssistant.Parser.Model;
+using StellarisAssistant.Rules.Intel;
 
 namespace StellarisAssistant.Board;
 
@@ -29,12 +30,15 @@ public static class BoardBuilder
   /// <param name="state">A state document (current or rebuilt for a date).</param>
   /// <param name="metrics">The game's metrics rows in date order; used for changes and the timeline.</param>
   /// <param name="technologies">Every technology in the game's reference data, for the research tab; empty leaves it out.</param>
+  /// <param name="storedDates">Dates of the stored snapshots (fn_get_snapshots), so the timeline only offers years
+  /// that can be rebuilt; null treats every metrics year as available.</param>
   public static SectorBoard Build(
     long gameId,
     JsonObject state,
     IReadOnlyList<SnapshotMetrics> metrics,
     bool isHistorical,
-    IReadOnlyList<TechCatalogEntry>? technologies = null)
+    IReadOnlyList<TechCatalogEntry>? technologies = null,
+    IReadOnlyList<string>? storedDates = null)
   {
     var date = (string?)state["meta"]?["date"] ?? string.Empty;
     var empire = Read<Empire>(state, "empire");
@@ -43,6 +47,7 @@ public static class BoardBuilder
     var planets = ReadKeyed<Planet>(state, "planets");
     var fleets = ReadKeyed<Fleet>(state, "fleets").Values.ToList();
     var neighbors = ReadKeyed<Neighbor>(state, "neighbors").Values.ToList();
+    var known = IntelFilter.Apply(neighbors);
     var deficits = Read<DeficitReport>(state, "deficits");
 
     var previous = metrics.LastOrDefault(m => string.CompareOrdinal(m.GameDate, date) < 0);
@@ -56,18 +61,20 @@ public static class BoardBuilder
       IsHistorical = isHistorical,
       ComparedWith = previous?.GameDate,
       Economy = BuildEconomy(budget, previous),
+      StrategicResources = BuildStrategic(budget),
+      Market = BuildMarket(budget),
       DeficitCharge = deficits?.EstimatedCharge ?? 0,
       GameDeficitCharge = deficits?.GameCharge,
       Research = BuildResearch(research, previous),
       ResearchEconomy = BuildResearchEconomy(research, previous),
       ResearchProgress = technologies is { Count: > 0 } ? BuildResearchProgress(research, technologies) : null,
       Military = BuildMilitary(state, empire, fleets, ourPower, previous),
-      Threats = BuildThreats(neighbors, ourPower),
+      Threats = BuildThreats(known, ourPower),
       Diplomacy = BuildDiplomacy(neighbors),
       Sectors = BuildSectors(state, planets, deficits),
       Colonies = planets.Count,
       Pops = empire?.Pops ?? planets.Values.Sum(p => p.Pops),
-      Timeline = BuildTimeline(metrics, date),
+      Timeline = BuildTimeline(metrics, date, storedDates),
     };
   }
 
@@ -75,15 +82,45 @@ public static class BoardBuilder
 
   private static List<EconomyLine> BuildEconomy(Budget? budget, SnapshotMetrics? previous) =>
     EconomyResources
-      .Select(resource =>
-      {
-        var net = budget?.NetOf(resource) ?? 0;
-        var stockpile = budget?.StockpileOf(resource) ?? 0;
-        double? change = previous is null ? null : net - PreviousNet(previous, resource);
-        double? runway = net < 0 && stockpile > 0 ? stockpile / -net : null;
-        return new EconomyLine(resource, Resources.DisplayName(resource), stockpile, net, change, runway);
-      })
+      .Select(resource => Line(budget, resource, previous is null ? null : PreviousNet(previous, resource)))
       .ToList();
+
+  /// <summary>Strategic resources with anything to show: a stockpile, income or spending, or market orders.</summary>
+  private static List<EconomyLine> BuildStrategic(Budget? budget) =>
+    Resources.Strategic
+      .Select(resource => Line(budget, resource, null))
+      .Where(line => line.Stockpile != 0 || line.Net != 0 || line.Market != 0
+        || (budget?.TotalIncome.GetValueOrDefault(line.Resource) ?? 0) != 0
+        || (budget?.TotalExpenses.GetValueOrDefault(line.Resource) ?? 0) != 0)
+      .ToList();
+
+  private static EconomyLine Line(Budget? budget, string resource, double? previousNet)
+  {
+    var net = budget?.NetOf(resource) ?? 0;
+    var stockpile = budget?.StockpileOf(resource) ?? 0;
+    double? change = previousNet is { } before ? net - before : null;
+    double? runway = net < 0 && stockpile > 0 ? stockpile / -net : null;
+    return new EconomyLine(resource, Resources.DisplayName(resource), stockpile, net, change, runway, budget?.MarketNetOf(resource) ?? 0);
+  }
+
+  private static MarketSummary? BuildMarket(Budget? budget)
+  {
+    if (budget is not { HasMarketOrders: true })
+    {
+      return null;
+    }
+
+    // Trade is the market's currency: it's what the orders cost and earn, not an order of its own.
+    var orders = budget.MarketIncome.Keys.Union(budget.MarketExpenses.Keys)
+      .Where(r => r != "trade")
+      .Select(r => new MarketOrder(r, Resources.DisplayName(r), budget.MarketIncome.GetValueOrDefault(r), budget.MarketExpenses.GetValueOrDefault(r)))
+      .Where(o => o.Bought > 0 || o.Sold > 0)
+      .OrderBy(o => EconomyResources.ToList().IndexOf(o.Resource) is var i && i >= 0 ? i : int.MaxValue)
+      .ThenBy(o => o.Label, StringComparer.CurrentCulture)
+      .ToList();
+
+    return new MarketSummary(orders, budget.MarketIncome.GetValueOrDefault("trade"), budget.MarketExpenses.GetValueOrDefault("trade"));
+  }
 
   private static ResearchLine BuildResearch(Research? research, SnapshotMetrics? previous)
   {
@@ -187,53 +224,30 @@ public static class BoardBuilder
   }
 
   /// <summary>
-  /// Known empires, fallen empires and marauders at least half our military power that are also
-  /// unfriendly: a rival, a negative opinion of us, or a threat rating. Strongest first. Space fauna,
-  /// guardians, enclaves and caravaneers are left out: their opinion sits at a fixed default and they
-  /// don't act against us on their own. Only what the save's intel shows.
+  /// Unfriendly empires, fallen empires and marauders (a rival, a negative opinion of us, or a threat
+  /// rating) at least half our military power, strongest first, then the unfriendly ones whose fleet
+  /// our intel can't see. Space fauna, guardians, enclaves and caravaneers are left out
+  /// (<see cref="KnownNeighbor.CanThreaten"/>). Powers come through the intel filter: only what the game
+  /// would show us.
   /// </summary>
-  private static List<ThreatLine> BuildThreats(List<Neighbor> neighbors, double ourPower) =>
+  private static List<ThreatLine> BuildThreats(IReadOnlyList<KnownNeighbor> neighbors, double ourPower) =>
     neighbors
-      .Where(CanThreaten)
-      .Select(n => (Neighbor: n, Ratio: ourPower > 0 ? n.MilitaryPower / ourPower : n.MilitaryPower > 0 ? double.PositiveInfinity : 0))
-      .Where(t => t.Ratio >= ThreatRatio && ThreatReason(t.Neighbor) is not null)
-      .OrderByDescending(t => t.Ratio)
+      .Where(n => n.CanThreaten && n.UnfriendlyReason is not null)
+      .Select(n => (Neighbor: n, Ratio: n.MilitaryPower is { } power
+        ? ourPower > 0 ? power / ourPower : power > 0 ? double.PositiveInfinity : 0
+        : (double?)null))
+      .Where(t => t.Ratio is null || t.Ratio >= ThreatRatio)
+      .OrderByDescending(t => t.Ratio.HasValue)
+      .ThenByDescending(t => t.Ratio)
       .Take(5)
       .Select(t => new ThreatLine(
         t.Neighbor.Name,
         t.Neighbor.Type,
         t.Neighbor.MilitaryPower,
         t.Ratio,
-        Parser.Model.Diplomacy.CompareStrength(ourPower, t.Neighbor.MilitaryPower),
-        ThreatReason(t.Neighbor)!))
+        t.Neighbor.MilitaryPower is { } power ? Parser.Model.Diplomacy.CompareStrength(ourPower, power) : "Unknown",
+        t.Neighbor.UnfriendlyReason!))
       .ToList();
-
-  private static bool CanThreaten(Neighbor neighbor) =>
-    neighbor.IsRegularEmpire
-    || neighbor.Type.Contains("fallen", StringComparison.Ordinal)
-    || neighbor.Type.Contains("awakened", StringComparison.Ordinal)
-    || neighbor.Type.Contains("marauder", StringComparison.Ordinal);
-
-  private static string? ThreatReason(Neighbor neighbor)
-  {
-    var reasons = new List<string>();
-    if (IsRival(neighbor))
-    {
-      reasons.Add("Rival");
-    }
-
-    if (neighbor.Opinion < 0)
-    {
-      reasons.Add($"opinion of us {neighbor.Opinion.ToString("0", CultureInfo.InvariantCulture)}");
-    }
-
-    if (neighbor.Threat > 0)
-    {
-      reasons.Add($"threat {neighbor.Threat.ToString("0", CultureInfo.InvariantCulture)}");
-    }
-
-    return reasons.Count > 0 ? string.Join(", ", reasons) : null;
-  }
 
   /// <summary>Regular and fallen empires: pacts and rivals first, then by their opinion of us.</summary>
   private static List<DiplomacyLine> BuildDiplomacy(List<Neighbor> neighbors) =>
@@ -241,8 +255,13 @@ public static class BoardBuilder
       .Where(n => n.IsRegularEmpire || n.Type.Contains("fallen", StringComparison.Ordinal))
       .OrderByDescending(n => n.Agreements.Count > 0)
       .ThenByDescending(n => n.Opinion)
-      .Select(n => new DiplomacyLine(n.Name, n.Type, n.Opinion, n.Agreements, IsRival(n), n.HasEmbassy))
+      .Select(n => new DiplomacyLine(n.Name, n.Type, n.Opinion, n.Agreements, IsRival(n), n.HasEmbassy, DiplomacyCategory(n.Type)))
       .ToList();
+
+  private static string? DiplomacyCategory(string type) =>
+    type.Contains("awakened", StringComparison.Ordinal) ? "Awakened Empire"
+    : type.Contains("fallen", StringComparison.Ordinal) ? "Fallen Empire"
+    : null;
 
   private static List<SectorGroup> BuildSectors(JsonObject state, Dictionary<string, Planet> planets, DeficitReport? deficits)
   {
@@ -342,14 +361,34 @@ public static class BoardBuilder
       flags.OrderByDescending(f => f.Severity).ToList());
   }
 
-  /// <summary>One entry per year with a stored save, each scrubbing to that year's last save.</summary>
-  private static List<TimelineYear> BuildTimeline(IReadOnlyList<SnapshotMetrics> metrics, string shownDate)
+  /// <summary>
+  /// One entry per year with a save, each going to that year's last rebuildable save. A year with
+  /// metrics but no stored state (deltas deleted before they were kept) is listed as unavailable,
+  /// rather than silently showing the bookmark before it.
+  /// </summary>
+  private static List<TimelineYear> BuildTimeline(IReadOnlyList<SnapshotMetrics> metrics, string shownDate, IReadOnlyList<string>? storedDates)
   {
     var shownYear = YearOf(shownDate);
+    var stored = storedDates?
+      .GroupBy(YearOf)
+      .ToDictionary(g => g.Key, g => g.Max(StringComparer.Ordinal)!);
+
     return metrics
-      .GroupBy(m => YearOf(m.GameDate))
+      .Select(m => m.GameDate)
+      .Concat(storedDates ?? [])
+      .GroupBy(YearOf)
       .OrderBy(g => g.Key)
-      .Select(g => new TimelineYear(g.Key, g.Max(m => m.GameDate)!, g.Key == shownYear))
+      .Select(g =>
+      {
+        if (stored is null)
+        {
+          return new TimelineYear(g.Key, g.Max(StringComparer.Ordinal)!, g.Key == shownYear);
+        }
+
+        return stored.TryGetValue(g.Key, out var last)
+          ? new TimelineYear(g.Key, last, g.Key == shownYear)
+          : new TimelineYear(g.Key, g.Max(StringComparer.Ordinal)!, g.Key == shownYear, IsAvailable: false);
+      })
       .ToList();
   }
 

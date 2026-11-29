@@ -3,6 +3,8 @@
 /// <summary>
 /// An empire or actor the player has finished first contact with. <see cref="Opinion"/> and
 /// <see cref="Trust"/> are theirs towards us (what the game shows); <see cref="OurOpinion"/> is ours of them.
+/// <see cref="Intel"/> is our intel on them (0 to 100). The powers are the save's true values: what the
+/// player may see of them depends on <see cref="Intel"/>, so readers go through the rules project's intel filter.
 /// </summary>
 public sealed record Neighbor(
   string Id,
@@ -18,7 +20,8 @@ public sealed record Neighbor(
   double EconomyPower,
   double TechPower,
   bool HasEmbassy,
-  IReadOnlyList<string> Agreements)
+  IReadOnlyList<string> Agreements,
+  double Intel = 0)
 {
   /// <summary>A regular empire, as opposed to fallen empires, marauders, caravaneers and other actors.</summary>
   public bool IsRegularEmpire => Type == "default";

@@ -1,6 +1,6 @@
 -- Every ingested save of a game: bookmarks (full state) and the deltas between them.
 -- Rebuilding a date = nearest bookmark at or before it + its deltas in date order (fn_get_state_at),
--- like a full backup plus its log backups. sp_save_snapshot deletes a bookmark's earlier deltas.
+-- like a full backup plus its log backups. Every delta is kept; each bookmark starts a new chain.
 --
 -- Hash-partitioned on game_id so one game's history stays together and queries prune to one
 -- partition. Hash needs no DDL per game; list partitions would. The modulus is fixed once data

@@ -1,11 +1,21 @@
 ﻿@inherits LayoutComponentBase
 @implements IDisposable
 @inject BoardState BoardState
+@inject AlertState AlertState
+@inject NavigationManager Navigation
 
 <div class="shell">
     <header class="topbar">
         <span class="brand">Stellaris Assistant</span>
         <span class="status">@Status</span>
+        @if (AlertState.OpenCount > 0)
+        {
+            <button type="button" class="badge @BadgeClass" @onclick="ShowAlerts"
+                    aria-label="@($"{AlertState.OpenCount} open alert{(AlertState.OpenCount == 1 ? "" : "s")}, show alerts")">
+                <span aria-hidden="true">@(AlertState.HighestOpen == StellarisAssistant.Core.AlertSeverity.Critical ? "\u25B2" : "\u25CF")</span>
+                @AlertState.OpenCount
+            </button>
+        }
     </header>
     <div class="body">
         <nav class="rail" aria-label="Main">
@@ -29,9 +39,27 @@
             : $"{board.EmpireName} · {BoardState.LatestSaveDate ?? board.GameDate}",
     };
 
-    protected override void OnInitialized() => BoardState.Changed += OnChanged;
+    private string BadgeClass => AlertState.HighestOpen switch
+    {
+        StellarisAssistant.Core.AlertSeverity.Critical => "critical",
+        StellarisAssistant.Core.AlertSeverity.Warning => "warning",
+        _ => "info",
+    };
+
+    // The panel sits beside the board on the Games page.
+    private void ShowAlerts() => Navigation.NavigateTo("");
+
+    protected override void OnInitialized()
+    {
+        BoardState.Changed += OnChanged;
+        AlertState.Changed += OnChanged;
+    }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 
-    public void Dispose() => BoardState.Changed -= OnChanged;
+    public void Dispose()
+    {
+        BoardState.Changed -= OnChanged;
+        AlertState.Changed -= OnChanged;
+    }
 }

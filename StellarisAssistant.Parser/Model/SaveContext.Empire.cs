@@ -81,11 +81,15 @@ public sealed partial class SaveContext
     var expenses = ByCategory(month?.Get("expenses"));
 
     var net = new Dictionary<string, double>(StringComparer.Ordinal);
-    foreach (var category in month?.Get("balance")?.Children ?? [])
+    // The trade sections hold the monthly market orders (and nothing in "balance" repeats them).
+    foreach (var section in new[] { "balance", "trade_balance" })
     {
-      foreach (var (resource, amount) in category.NumericValues())
+      foreach (var category in month?.Get(section)?.Children ?? [])
       {
-        net[resource] = net.GetValueOrDefault(resource) + amount;
+        foreach (var (resource, amount) in category.NumericValues())
+        {
+          net[resource] = net.GetValueOrDefault(resource) + amount;
+        }
       }
     }
 
@@ -98,6 +102,8 @@ public sealed partial class SaveContext
       Net = net,
       TotalIncome = Totals(income),
       TotalExpenses = Totals(expenses),
+      MarketIncome = month?.Path("trade_income", "monthly_trades")?.NumericValues() ?? new Dictionary<string, double>(),
+      MarketExpenses = month?.Path("trade_expenses", "monthly_trades")?.NumericValues() ?? new Dictionary<string, double>(),
     };
   }
 

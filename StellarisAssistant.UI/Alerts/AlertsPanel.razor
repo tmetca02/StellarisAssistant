@@ -1,0 +1,112 @@
+﻿@using StellarisAssistant.Core
+
+@* The alerts list. Stateless: the host owns loading and the actions, so the desktop and (later) the
+   tablet page share it. *@
+<section class="alerts" aria-labelledby="alerts-h">
+    <div class="alerts-head">
+        <h2 id="alerts-h">Alerts</h2>
+        <span class="muted small">@Summary</span>
+    </div>
+
+    @if (Error is { } error)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+
+    @if (Visible.Count == 0)
+    {
+        <p class="muted">@(Alerts.Count == 0 ? "Nothing needs attention." : "Nothing open. Snoozed alerts come back on their date.")</p>
+    }
+    else
+    {
+        <ul class="alert-list">
+            @foreach (var alert in Visible)
+            {
+                <li class="alert @SeverityClass(alert) @(alert.Status == AlertStatus.Open ? "" : "quiet")">
+                    <div class="alert-title">
+                        <span class="sev" aria-hidden="true">@Icon(alert)</span>
+                        <span class="sr-only">@alert.Severity:</span>
+                        <span>@alert.Title</span>
+                    </div>
+                    <p class="alert-detail">@alert.Detail</p>
+                    <div class="alert-foot">
+                        <span class="muted small">@Status(alert)</span>
+                        @if (alert.Status != AlertStatus.Resolved)
+                        {
+                            <span class="alert-actions">
+                                @if (alert.Status == AlertStatus.Open)
+                                {
+                                    <button type="button" class="btn small-btn" @onclick="() => OnAcknowledge.InvokeAsync(alert)">Acknowledge</button>
+                                    <button type="button" class="btn small-btn" @onclick="() => OnSnooze.InvokeAsync(alert)" title="Hide until a year after the latest save">Snooze 1 year</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn small-btn" @onclick="() => OnReopen.InvokeAsync(alert)">Reopen</button>
+                                }
+                            </span>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (SnoozedCount > 0 && !ShowSnoozed)
+    {
+        <button type="button" class="link small" @onclick="() => ShowSnoozed = true">Show @SnoozedCount snoozed</button>
+    }
+
+    <label class="toggle small">
+        <input type="checkbox" checked="@IncludeResolved" @onchange="e => OnShowResolved.InvokeAsync(e.Value is true)" />
+        Show resolved
+    </label>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Alert> Alerts { get; set; } = [];
+    [Parameter] public bool IncludeResolved { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback<Alert> OnAcknowledge { get; set; }
+    [Parameter] public EventCallback<Alert> OnSnooze { get; set; }
+    [Parameter] public EventCallback<Alert> OnReopen { get; set; }
+    [Parameter] public EventCallback<bool> OnShowResolved { get; set; }
+
+    private bool ShowSnoozed { get; set; }
+
+    private int SnoozedCount => Alerts.Count(a => a.Status == AlertStatus.Snoozed);
+
+    private IReadOnlyList<Alert> Visible =>
+        Alerts.Where(a => a.Status != AlertStatus.Snoozed || ShowSnoozed).ToList();
+
+    private string Summary
+    {
+        get
+        {
+            var open = Alerts.Count(a => a.Status == AlertStatus.Open);
+            var acknowledged = Alerts.Count(a => a.Status == AlertStatus.Acknowledged);
+            return acknowledged > 0 ? $"{open} open · {acknowledged} acknowledged" : $"{open} open";
+        }
+    }
+
+    private static string SeverityClass(Alert alert) => alert.Severity switch
+    {
+        AlertSeverity.Critical => "critical",
+        AlertSeverity.Warning => "warning",
+        _ => "info",
+    };
+
+    private static string Icon(Alert alert) => alert.Severity switch
+    {
+        AlertSeverity.Critical => "▲",
+        AlertSeverity.Warning => "●",
+        _ => "i",
+    };
+
+    private static string Status(Alert alert) => alert.Status switch
+    {
+        AlertStatus.Resolved => $"{alert.RaisedAt} to {alert.ResolvedAt} · resolved",
+        AlertStatus.Snoozed => $"since {alert.RaisedAt} · snoozed until {alert.SnoozedUntil}",
+        AlertStatus.Acknowledged => $"since {alert.RaisedAt} · acknowledged",
+        _ => alert.UpdatedAt == alert.RaisedAt ? $"new {alert.RaisedAt}" : $"since {alert.RaisedAt}",
+    };
+}

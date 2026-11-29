@@ -1,7 +1,7 @@
 -- A game's state as of p_game_date: the nearest bookmark at or before it, with every delta after
 -- that bookmark up to the date applied in order. Returns no row before the first snapshot.
--- game_date is the save the state reflects, which is earlier than asked once deltas have been
--- rolled up (older history is kept at bookmark resolution).
+-- game_date is the save the state reflects: the last save on or before the date asked. Games stored
+-- before deltas were kept have only their bookmarks for finished decades, so there it's the bookmark.
 --
 -- plpgsql so the aggregate (created later, in fn_jsonb_merge_patch.sql) isn't needed at create time.
 CREATE OR REPLACE FUNCTION fn_get_state_at(p_game_id bigint, p_game_date stellaris_date)

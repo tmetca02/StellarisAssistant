@@ -43,6 +43,11 @@ public class PlanetTests
         profits={ alloys=-2 }
         current_month_growth_data={ current_month_growth_details={ key="GROWTH_CAT_COLONIZATION" value=1 } }
       }
+      23={
+        carrier={ reference=8 }
+        colonizing_species=60
+        last_month_growth_data={ growth_and_size={ } current_month_growth_details={ } }
+      }
     }
     planets={ planet={
       7={ name={ key="Unimatrix Prime" literal=yes } planet_class="pc_machine" planet_size=25 coordinate={ origin=3 }
@@ -164,6 +169,9 @@ public class PlanetTests
   {
     Assert.True(Context().GetPlanet("22")!.IsColonizing);
     Assert.False(Context().GetPlanet("21")!.IsColonizing);
+
+    // 4.6: colonizing_species is set until the colony completes, with empty growth details.
+    Assert.True(Context().GetPlanet("23")!.IsColonizing);
   }
 
   [Fact]

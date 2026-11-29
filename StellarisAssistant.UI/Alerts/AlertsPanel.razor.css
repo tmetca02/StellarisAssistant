@@ -1,0 +1,63 @@
+﻿/* Same palette as the board: panels #111829, borders #24304A, text #E6EAF2, muted #9AA6BF. Severity
+   isn't colour alone: each alert has an icon and a screen-reader label too. */
+
+.alerts {
+    background: #111829;
+    border: 1px solid #24304A;
+    border-radius: 12px;
+    padding: 14px 16px;
+    color: #E6EAF2;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.alerts-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.alerts-head h2 { margin: 0; font-size: 16px; }
+.muted { color: #9AA6BF; }
+.small { font-size: 12px; }
+.error { margin: 0; color: #FCA5A5; }
+
+.alert-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+
+.alert {
+    border: 1px solid #24304A;
+    border-left: 4px solid #25456B;
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: #0D1324;
+}
+.alert.critical { border-left-color: #EF4444; }
+.alert.warning { border-left-color: #F59E0B; }
+.alert.quiet { opacity: 0.75; }
+
+.alert-title { display: flex; gap: 8px; align-items: baseline; font-weight: 600; }
+.sev { flex: 0 0 auto; width: 14px; text-align: center; color: #93C5FD; }
+.critical .sev { color: #FCA5A5; }
+.warning .sev { color: #FCD34D; }
+
+.alert-detail { margin: 4px 0 6px 22px; color: #C5CDDC; font-size: 13px; }
+.alert-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-left: 22px; }
+.alert-actions { display: flex; gap: 6px; }
+
+.btn {
+    min-height: 30px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid #24304A;
+    background: #172036;
+    color: #E6EAF2;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.btn:hover { background: #1E2A45; }
+.btn:focus-visible, .link:focus-visible, .toggle input:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 2px; }
+
+.link { background: none; border: none; padding: 0; color: #5EEAD4; cursor: pointer; font: inherit; text-align: left; }
+.toggle { display: flex; gap: 6px; align-items: center; color: #9AA6BF; }
+
+.sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}

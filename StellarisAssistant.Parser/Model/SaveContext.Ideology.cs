@@ -208,8 +208,8 @@ public sealed partial class SaveContext
     return raw.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
   }
 
-  /// <summary>Systems holding one of the player's starbases.</summary>
-  private HashSet<string> OwnedSystemIds()
+  /// <summary>Systems holding one of the player's starbases (or outposts).</summary>
+  public HashSet<string> OwnedSystemIds()
   {
     var ownFleets = OwnedFleetIds().ToHashSet(StringComparer.Ordinal);
     var owned = new HashSet<string>(StringComparer.Ordinal);

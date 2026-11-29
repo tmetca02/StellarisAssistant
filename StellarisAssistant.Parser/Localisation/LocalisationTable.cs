@@ -248,7 +248,8 @@ public sealed partial class LocalisationTable
       case "%ADJECTIVE%":
         return $"{variables.GetValueOrDefault("adjective")} {variables.GetValueOrDefault("1")}".Trim();
       case "%ADJ%":
-        return (variables.GetValueOrDefault("1") ?? string.Empty).Trim();
+        // War names carry the adjective under "adjective" (%ADJ% "The Borg"); other names under "1".
+        return (variables.GetValueOrDefault("adjective") ?? variables.GetValueOrDefault("1") ?? string.Empty).Trim();
       case "%SEQ%":
         return SequenceName(node, variables.GetValueOrDefault("num") ?? string.Empty);
       case "":

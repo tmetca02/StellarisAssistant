@@ -13,13 +13,26 @@
 
 .board-host { min-width: 0; }
 
+/* Alerts above the chat; the column stays in view while the board scrolls. */
+.side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
+}
+
+@media (max-width: 1180px), (orientation: portrait) {
+    .side { position: static; max-height: none; overflow: visible; }
+}
+
 .chat {
     background: #111829;
     border: 1px solid #24304A;
     border-radius: 12px;
     padding: 14px 16px;
-    position: sticky;
-    top: 0;
 }
 
 .empty { padding: 40px 0; max-width: 560px; }

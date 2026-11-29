@@ -18,6 +18,8 @@ public class LocalisationTableTests
      HUMAN1_FLEET:0 "$ORD$ Fleet"
      PLANT_CHR_Rhizome_of:0 "Rhizome of $1$"
      quoted_comment:0 "Value" # a "quoted" comment
+     war_vs_adjectives:0 "$1$ - $2$ $3$"
+     War:0 "War"
     """);
 
   [Fact]
@@ -92,4 +94,17 @@ public class LocalisationTableTests
   }
 
   private static ClausewitzNode Parse(string text) => ClausewitzParser.Parse(text).Get("name")!;
+
+  [Fact]
+  public void Renders_war_names_with_both_adjectives()
+  {
+    var name = Parse("""
+      name={ key=war_vs_adjectives variables={
+        { key=1 value={ key=%ADJ% variables={ { key=adjective value={ key="The Borg" } } } } }
+        { key=2 value={ key=%ADJECTIVE% variables={ { key=adjective value={ key=SPEC_Dekron } } } } }
+        { key=3 value={ key=War } } } }
+      """);
+
+    Assert.Equal("The Borg - Dekron War", Table.RenderName(name));
+  }
 }

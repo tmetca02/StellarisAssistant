@@ -1,4 +1,5 @@
-﻿using StellarisAssistant.Core;
+﻿using System.Text.Json.Nodes;
+using StellarisAssistant.Core;
 using StellarisAssistant.Services.State;
 
 namespace StellarisAssistant.Services.Snapshots;
@@ -41,4 +42,11 @@ public enum SnapshotWriteOutcome
 }
 
 /// <param name="PayloadLength">Length of the JSON sent, in characters (0 when nothing was written).</param>
-public sealed record SnapshotWriteResult(SnapshotWriteOutcome Outcome, string GameDate, long? SnapshotId, int PayloadLength);
+/// <param name="PreviousState">The state this save replaced as current (null for a game's first save, or
+/// when nothing was written): what the alert detectors compare against for trends.</param>
+public sealed record SnapshotWriteResult(
+  SnapshotWriteOutcome Outcome,
+  string GameDate,
+  long? SnapshotId,
+  int PayloadLength,
+  [property: System.Text.Json.Serialization.JsonIgnore] JsonObject? PreviousState = null);

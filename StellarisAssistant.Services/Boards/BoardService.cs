@@ -15,16 +15,17 @@ internal sealed class BoardService(ISnapshotService snapshots, IReferenceService
   public async Task<SectorBoard?> BuildAsync(long gameId, string? atDate = null, CancellationToken cancellationToken = default)
   {
     var metrics = await snapshots.GetMetricsAsync(gameId, cancellationToken: cancellationToken);
+    var stored = (await snapshots.GetSnapshotsAsync(gameId, cancellationToken)).Select(s => s.GameDate).ToList();
     var technologies = await TechnologiesAsync(cancellationToken);
 
     if (atDate is null)
     {
       var current = await snapshots.GetCurrentStateAsync(gameId, cancellationToken);
-      return current is null ? null : BoardBuilder.Build(gameId, current.State, metrics, isHistorical: false, technologies);
+      return current is null ? null : BoardBuilder.Build(gameId, current.State, metrics, isHistorical: false, technologies, stored);
     }
 
     var historical = await snapshots.GetStateAtAsync(gameId, atDate, cancellationToken);
-    return historical is null ? null : BoardBuilder.Build(gameId, historical.State, metrics, isHistorical: true, technologies);
+    return historical is null ? null : BoardBuilder.Build(gameId, historical.State, metrics, isHistorical: true, technologies, stored);
   }
 
   /// <summary>Every technology in the reference data (unplayable ones too: an empire can still have researched them).</summary>

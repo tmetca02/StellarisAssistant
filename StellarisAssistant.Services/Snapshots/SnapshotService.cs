@@ -67,7 +67,7 @@ internal sealed class SnapshotService(IDatabaseFacade database, IOptionsMonitor<
         await transaction.ExecuteNonQueryAsync(metrics, ct);
 
         var outcome = kind == SnapshotKind.Bookmark ? SnapshotWriteOutcome.Bookmark : SnapshotWriteOutcome.Delta;
-        return new SnapshotWriteResult(outcome, date, snapshotId, json.Length);
+        return new SnapshotWriteResult(outcome, date, snapshotId, json.Length, current?.State);
       },
       cancellationToken);
 

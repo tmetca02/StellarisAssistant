@@ -1,4 +1,5 @@
 ﻿using StellarisAssistant.Parser.Saves;
+using StellarisAssistant.Services.Alerts;
 using StellarisAssistant.Services.Snapshots;
 
 namespace StellarisAssistant.Services.Ingestion;
@@ -22,6 +23,7 @@ public enum SaveIngestOutcome
 }
 
 /// <param name="Snapshot">The write's details when the save got as far as the database.</param>
+/// <param name="Alerts">The detectors' run for a stored save; null if it wasn't stored or detection failed.</param>
 public sealed record SaveIngestResult(
   SaveIngestOutcome Outcome,
   string Campaign,
@@ -29,11 +31,13 @@ public sealed record SaveIngestResult(
   string GameVersion,
   long? GameId,
   SnapshotWriteResult? Snapshot,
-  TimeSpan Elapsed)
+  TimeSpan Elapsed,
+  AlertRunResult? Alerts = null)
 {
   public string Summary => Outcome switch
   {
-    SaveIngestOutcome.Stored => $"{Campaign} {GameDate}: stored as {Snapshot!.Outcome.ToString().ToLowerInvariant()} ({Snapshot.PayloadLength:N0} chars) in {Elapsed.TotalSeconds:0.0}s",
+    SaveIngestOutcome.Stored => $"{Campaign} {GameDate}: stored as {Snapshot!.Outcome.ToString().ToLowerInvariant()} ({Snapshot.PayloadLength:N0} chars) in {Elapsed.TotalSeconds:0.0}s"
+      + (Alerts is { Raised: > 0 } run ? $", {run.Raised} new alert{(run.Raised == 1 ? "" : "s")}" : string.Empty),
     SaveIngestOutcome.Duplicate => $"{Campaign} {GameDate}: already stored",
     SaveIngestOutcome.OlderThanCurrent => $"{Campaign} {GameDate}: older than the stored history (an earlier save was loaded); skipped",
     _ => $"{Campaign} {GameDate}: {GameVersion} isn't supported by this release ({GameVersionGate.SupportedText}); skipped",

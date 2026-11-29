@@ -2,6 +2,24 @@
 .topbar { display: flex; gap: 16px; align-items: center; padding: 12px 20px; border-bottom: 1px solid #24304A; background: #0D1324; }
 .brand { font-weight: 700; font-size: 17px; }
 .status { color: #9AA6BF; }
+.badge {
+    margin-left: auto;
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    min-height: 32px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid #25456B;
+    background: #12223A;
+    color: #93C5FD;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.badge.warning { background: #2A1E10; border-color: #5A4220; color: #FCD34D; }
+.badge.critical { background: #2A1414; border-color: #6B2A2A; color: #FCA5A5; }
+.badge:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 2px; }
 .body { display: flex; flex: 1 1 auto; min-height: 0; }
 
 .rail { flex: 0 0 200px; display: flex; flex-direction: column; gap: 4px; padding: 16px 12px; border-right: 1px solid #24304A; background: #0D1324; }

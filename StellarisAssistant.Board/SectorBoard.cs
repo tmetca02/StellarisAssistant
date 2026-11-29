@@ -20,6 +20,15 @@ public sealed record SectorBoard
 
   public required IReadOnlyList<EconomyLine> Economy { get; init; }
 
+  /// <summary>
+  /// Strategic resources (motes, gases, crystals, Zro, Dark Matter...) the empire has, makes, spends or
+  /// trades. Their change column is empty: the metrics rows only keep the basic resources.
+  /// </summary>
+  public required IReadOnlyList<EconomyLine> StrategicResources { get; init; }
+
+  /// <summary>Recurring monthly market orders; null when there are none.</summary>
+  public MarketSummary? Market { get; init; }
+
   /// <summary>Estimated trade a month the planets' local shortfalls cost (Planet Resource Deficit).</summary>
   public required double DeficitCharge { get; init; }
 
@@ -47,7 +56,14 @@ public sealed record SectorBoard
 
 /// <summary>A resource's stockpile and monthly net, with the change since the previous save.</summary>
 /// <param name="RunwayMonths">With a negative net: months until the stockpile runs out.</param>
-public sealed record EconomyLine(string Resource, string Label, double Stockpile, double Net, double? NetChange, double? RunwayMonths);
+/// <param name="Net">Monthly net, market orders included (as the game's resource tooltip shows it).</param>
+/// <param name="Market">The monthly market orders' part of <paramref name="Net"/> (0 without orders).</param>
+public sealed record EconomyLine(string Resource, string Label, double Stockpile, double Net, double? NetChange, double? RunwayMonths, double Market = 0);
+
+/// <summary>The recurring market orders, by resource: what's bought and sold each month, and the trade it costs or earns.</summary>
+public sealed record MarketSummary(IReadOnlyList<MarketOrder> Orders, double TradeEarned, double TradeSpent);
+
+public sealed record MarketOrder(string Resource, string Label, double Bought, double Sold);
 
 public sealed record ResearchLine(double Total, double? TotalChange, double Physics, double Society, double Engineering);
 
@@ -62,9 +78,11 @@ public sealed record MilitarySummary(
   int SurveyingShips);
 
 /// <summary>A known empire or actor that could hurt us. <see cref="Ratio"/> is their military power over ours.</summary>
-public sealed record ThreatLine(string Name, string Type, double Power, double Ratio, string Strength, string Reason);
+/// <summary>An unfriendly known empire. <see cref="Power"/> and <see cref="Ratio"/> are null when our intel doesn't show its fleet.</summary>
+public sealed record ThreatLine(string Name, string Type, double? Power, double? Ratio, string Strength, string Reason);
 
-public sealed record DiplomacyLine(string Name, string Type, double Opinion, IReadOnlyList<string> Agreements, bool IsRival, bool HasEmbassy);
+/// <param name="Category">"Fallen Empire" or "Awakened Empire"; null for a regular empire.</param>
+public sealed record DiplomacyLine(string Name, string Type, double Opinion, IReadOnlyList<string> Agreements, bool IsRival, bool HasEmbassy, string? Category = null);
 
 /// <summary>A sector and its planets. The frontier group holds colonies outside any sector.</summary>
 public sealed record SectorGroup(string Name, string Governor, bool IsCore, IReadOnlyList<PlanetLine> Planets, bool IsFrontier = false)
@@ -103,4 +121,7 @@ public enum FlagSeverity
 public sealed record BoardFlag(FlagSeverity Severity, string Text, string? Planet = null);
 
 /// <summary>A year on the timeline, scrubbed to its last stored save.</summary>
-public sealed record TimelineYear(int Year, string LastDate, bool IsShown);
+/// <param name="LastDate">The year's last save that can be rebuilt (or its last metrics row when not <paramref name="IsAvailable"/>).</param>
+/// <param name="IsAvailable">False when the year has metrics but no stored state to rebuild (history kept
+/// at bookmark resolution before deltas were kept).</param>
+public sealed record TimelineYear(int Year, string LastDate, bool IsShown, bool IsAvailable = true);

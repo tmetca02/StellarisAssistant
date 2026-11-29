@@ -22,6 +22,9 @@ public class SaveContextTests
           income={ planet_jobs={ energy=180 minerals=95 } country_base={ energy=30 } }
           expenses={ ship_upkeep={ energy=40 alloys=12 } }
           balance={ planet_jobs={ energy=180 minerals=95 } country_base={ energy=30 } ship_upkeep={ energy=-40 alloys=-12 } }
+          trade_income={ monthly_trades={ minerals=15 trade=21 } }
+          trade_expenses={ monthly_trades={ energy=30 trade=20 } }
+          trade_balance={ monthly_trades={ energy=-30 minerals=15 trade=1 } }
         } }
         active_policies={ { policy="economic_policy" selected="civilian_economy" } }
         edicts={ { edict="capacity_overload" start_date="2260.01.01" perpetual=yes } }
@@ -74,8 +77,21 @@ public class SaveContextTests
     Assert.Equal(180, budget.Income["planet_jobs"]["energy"]);
     Assert.Equal(210, budget.TotalIncome["energy"]);
     Assert.Equal(40, budget.TotalExpenses["energy"]);
-    Assert.Equal(170, budget.NetOf("energy"));
     Assert.Equal(-12, budget.NetOf("alloys"));
+  }
+
+  [Fact]
+  public void Counts_monthly_market_orders_in_the_net()
+  {
+    var budget = Context().GetBudget();
+
+    // Selling 30 energy for 21 trade and buying 15 minerals for 20 trade, as the game books them.
+    Assert.Equal(140, budget.NetOf("energy"));
+    Assert.Equal(110, budget.NetOf("minerals"));
+    Assert.Equal(1, budget.NetOf("trade"));
+    Assert.Equal(-30, budget.MarketNetOf("energy"));
+    Assert.Equal(15, budget.MarketIncome["minerals"]);
+    Assert.Equal(20, budget.MarketExpenses["trade"]);
   }
 
   [Fact]
