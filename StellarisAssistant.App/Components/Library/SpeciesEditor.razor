@@ -1,0 +1,95 @@
+﻿@using StellarisAssistant.Core
+@using StellarisAssistant.Rules.Design
+@* One species of a design: name, archetype (which sets its trait points) and traits, with the traits
+   its origin or civics add shown apart. *@
+
+@{
+    var budget = Rules.Budget(Species.ToDesign());
+    var forced = Rules.ForcedTraits(Design, Secondary);
+    var forcedPreference = Rules.ForcedPreference(Design, Secondary);
+    var preference = Species.Traits.FirstOrDefault(IsPreference) ?? string.Empty;
+    var preferences = Rules.PreferenceOptions(Design, Secondary);
+}
+<div class="grid">
+    <div>
+        <label for="@($"{Id}-name")">Name</label>
+        <input id="@($"{Id}-name")" @bind="Species.Name" @bind:event="oninput" />
+    </div>
+    <div>
+        <label for="@($"{Id}-class")">Species class</label>
+        <select id="@($"{Id}-class")" @bind="Species.Archetype" @bind:after="NotifyAsync">
+            @foreach (var archetype in DesignCatalog.Archetypes)
+            {
+                <option value="@archetype.Key">@archetype.Label (@archetype.TraitPoints trait point@(archetype.TraitPoints == 1 ? "" : "s"), up to @archetype.MaxTraits traits)</option>
+            }
+        </select>
+    </div>
+</div>
+@if (forcedPreference is { } set)
+{
+    <p class="hint">World preference: <strong>@Rules.Catalog.Name(set)</strong>, set by the origin.</p>
+}
+else if (Rules.HasPreference(Species.ToDesign()))
+{
+    <label for="@($"{Id}-preference")">World preference</label>
+    <select id="@($"{Id}-preference")" value="@preference" @onchange="SetPreferenceAsync">
+        <option value="">Choose one…</option>
+        @if (preference.Length > 0 && preferences.All(p => p.Key != preference))
+        {
+            <option value="@preference">@Rules.Catalog.Name(preference) — set only by an origin or event</option>
+        }
+        @foreach (var option in preferences)
+        {
+            <option value="@option.Key">@option.Name</option>
+        }
+    </select>
+    @if (preference.Length > 0)
+    {
+        <ItemInfoView Title="@Rules.Catalog.Name(preference)" Info="Rules.Catalog.InfoOf(preference)" />
+    }
+}
+@if (forced.Count > 0)
+{
+    <p class="hint">Added by the origin or civics: @string.Join(", ", forced.Select(Rules.Catalog.Name))</p>
+}
+<KeyList Label="Traits" Items="Species.Traits" Id="@($"{Id}-traits")"
+         Options="RefOption.From(Rules.TraitOptions(Design, Secondary), RefOption.Points)"
+         Hidden="IsPreference"
+         NameOf="TraitLabel"
+         Describe="Rules.Catalog.InfoOf"
+         OnChanged="OnChanged"
+         Summary="@($"{budget.Used} of {budget.Available} points · {budget.Picks} of {budget.MaxPicks} traits")"
+         SummaryIsBad="@(budget.Used > budget.Available || budget.Picks > budget.MaxPicks)" />
+
+@code {
+    [Parameter, EditorRequired] public SpeciesDraft Species { get; set; } = default!;
+    [Parameter, EditorRequired] public DesignRules Rules { get; set; } = default!;
+
+    /// <summary>The whole design as it stands: traits depend on its origin, civics and ethics.</summary>
+    [Parameter, EditorRequired] public EmpireDesign Design { get; set; } = default!;
+
+    [Parameter] public bool Secondary { get; set; }
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+
+    /// <summary>Raised after the species changes, so the page re-runs the rules.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private Task NotifyAsync() => OnChanged.InvokeAsync();
+
+    private bool IsPreference(string key) => Rules.Catalog.Traits.TryGetValue(key, out var trait) && trait.IsPreference;
+
+    /// <summary>One preference: the new one replaces whatever the species had.</summary>
+    private async Task SetPreferenceAsync(ChangeEventArgs e)
+    {
+        Species.Traits.RemoveAll(IsPreference);
+        if (e.Value?.ToString() is { Length: > 0 } key)
+        {
+            Species.Traits.Add(key);
+        }
+
+        await OnChanged.InvokeAsync();
+    }
+
+    private string TraitLabel(string key) =>
+        Rules.Catalog.Traits.TryGetValue(key, out var trait) ? $"{trait.Name} · {RefOption.Points(trait.Cost)}" : key;
+}

@@ -40,6 +40,9 @@ public interface IReferenceService
 
   Task<ReferenceEmbeddingStatus> GetEmbeddingStatusAsync(string model, CancellationToken cancellationToken = default);
 
+  /// <summary>Every item of the given kinds with its full definition: what the design rules engine reads.</summary>
+  Task<IReadOnlyList<ReferenceItem>> GetDefinitionsAsync(IReadOnlyList<RefKind> kinds, CancellationToken cancellationToken = default);
+
   /// <summary>One item with its full definition, or null.</summary>
   Task<ReferenceItem?> GetAsync(RefKind kind, string key, CancellationToken cancellationToken = default);
 }

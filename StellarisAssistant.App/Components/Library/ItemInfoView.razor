@@ -1,0 +1,31 @@
+﻿@using StellarisAssistant.Rules.Design
+@* What an option does, shown before it's picked and for a picked one: its description and effects. *@
+
+@if (Info is { } info)
+{
+    <div class="item-info" role="note" aria-label="@($"{Title}: what it does")">
+        <strong>@Title</strong>
+        @if (info.Description.Length > 0)
+        {
+            <p>@info.Description</p>
+        }
+        @if (info.Effects.Count > 0)
+        {
+            <ul>
+                @foreach (var effect in info.Effects)
+                {
+                    <li>@effect</li>
+                }
+            </ul>
+        }
+        else if (info.Description.Length == 0)
+        {
+            <p class="muted">The game files list no effects for it.</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public ItemInfo? Info { get; set; }
+}

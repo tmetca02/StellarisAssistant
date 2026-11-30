@@ -125,7 +125,7 @@ internal sealed class AlertRuleService(IDatabaseFacade database, ISnapshotServic
         AlertRuleDefinition? definition;
         try
         {
-          definition = AlertRuleJson.Definition(reader.GetString(4));
+          definition = AlertRuleJson.Definition(reader.Get<string>("definition"));
         }
         catch (JsonException)
         {
@@ -138,11 +138,11 @@ internal sealed class AlertRuleService(IDatabaseFacade database, ISnapshotServic
         }
 
         AlertRuleDryRun? dryRun = null;
-        if (!reader.IsDBNull(7))
+        if (!reader.IsNull("dry_run"))
         {
           try
           {
-            dryRun = JsonSerializer.Deserialize<AlertRuleDryRun>(reader.GetString(7), AlertRuleJson.Options);
+            dryRun = JsonSerializer.Deserialize<AlertRuleDryRun>(reader.Get<string>("dry_run"), AlertRuleJson.Options);
           }
           catch (JsonException)
           {
@@ -150,16 +150,16 @@ internal sealed class AlertRuleService(IDatabaseFacade database, ISnapshotServic
         }
 
         rules.Add(new AlertRule(
-          reader.GetInt64(0),
-          reader.IsDBNull(1) ? null : reader.GetInt64(1),
-          reader.GetFieldValue<AlertRuleSource>(2),
-          reader.GetString(3),
+          reader.Get<long>("alert_rule_id"),
+          reader.GetNullable<long>("game_id"),
+          reader.Get<AlertRuleSource>("source"),
+          reader.Get<string>("name"),
           definition,
-          reader.GetFieldValue<AlertRuleStatus>(5),
-          reader.GetString(6),
+          reader.Get<AlertRuleStatus>("status"),
+          reader.Get<string>("rationale"),
           dryRun,
-          reader.GetFieldValue<DateTimeOffset>(8),
-          reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9)));
+          reader.Get<DateTimeOffset>("created_at"),
+          reader.GetNullable<DateTimeOffset>("approved_at")));
       }
 
       return rules;

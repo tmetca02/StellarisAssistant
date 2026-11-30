@@ -1,7 +1,7 @@
 -- Searches one game version's reference data. Every word of p_query must match as a prefix, so results
 -- narrow as the user types ("mach int" finds Machine Intelligence). Ranked by
 -- ts_rank_cd over the weighted tsv, with names that are or start with the query first. An empty query
--- lists everything by name. Civics and origins the empire designer never offers (playable = no) are
+-- lists everything by name. Scripted triggers (rules-engine plumbing) only come up when asked for by kind. Civics and origins the empire designer never offers (playable = no) are
 -- left out unless p_include_unplayable. Definitions aren't returned here: fn_get_ref_item has them.
 CREATE OR REPLACE FUNCTION fn_search_ref_items
 (
@@ -40,7 +40,7 @@ BEGIN
         SELECT r.ref_item_id, r.kind, r.key, r.name, r.description, r.details, 0::real
         FROM ref_items AS r
         WHERE r.game_version = p_game_version
-          AND (p_kind IS NULL OR r.kind = p_kind)
+          AND (r.kind = p_kind OR (p_kind IS NULL AND r.kind <> 'scripted_trigger'))
           AND (p_include_unplayable OR coalesce(r.details ->> 'playable', 'yes') <> 'no')
         ORDER BY r.name, r.key
         LIMIT p_limit;
@@ -67,7 +67,7 @@ BEGIN
                    ELSE 0 END)::real
     FROM ref_items AS r
     WHERE r.game_version = p_game_version
-      AND (p_kind IS NULL OR r.kind = p_kind)
+      AND (r.kind = p_kind OR (p_kind IS NULL AND r.kind <> 'scripted_trigger'))
       AND (p_include_unplayable OR coalesce(r.details ->> 'playable', 'yes') <> 'no')
       AND r.tsv @@ v_query
     ORDER BY 7 DESC, 4, 3

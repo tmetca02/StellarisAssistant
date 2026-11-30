@@ -20,19 +20,26 @@ internal sealed class ReferenceExtractor(DefinitionReader definitions, Localisat
 
   public IEnumerable<ReferenceItem> Extract()
   {
+    var planetClasses = definitions.Read("planet_classes").ToDictionary(d => d.Key, d => d.Node, StringComparer.Ordinal);
+    var kept = new List<ReferenceItem>();
     foreach (var definition in definitions.Read("traits"))
     {
       // Leader traits (Phase 4 alerts may want them later) are a different thing from species traits.
       if (!definition.Node.Has("leader_class") && !definition.Node.Has("leader_trait"))
       {
-        yield return Item(RefKind.SpeciesTrait, definition, keepDefinition: true);
+        var trait = Item(RefKind.SpeciesTrait, definition, keepDefinition: true);
+        MarkPreference(trait, definition.Node, planetClasses);
+        kept.Add(trait);
+        yield return trait;
       }
     }
 
     foreach (var definition in definitions.Read("governments/civics"))
     {
       var kind = definition.Node.Str("is_origin") == "yes" ? RefKind.Origin : RefKind.Civic;
-      yield return Item(kind, definition, keepDefinition: true);
+      var item = Item(kind, definition, keepDefinition: true);
+      kept.Add(item);
+      yield return item;
     }
 
     foreach (var definition in definitions.Read("ethics"))
@@ -53,7 +60,168 @@ internal sealed class ReferenceExtractor(DefinitionReader definitions, Localisat
     {
       yield return Item(RefKind.Technology, definition, keepDefinition: false);
     }
+
+    foreach (var item in TraditionItems())
+    {
+      kept.Add(item);
+      yield return item;
+    }
+
+    foreach (var definition in definitions.Read("ascension_perks"))
+    {
+      var perk = Item(RefKind.AscensionPerk, definition, keepDefinition: true);
+      // 00_ascension_paths.txt holds the perks that start an ascension path (genetic, cybernetic...).
+      perk.Details["path"] = definition.File.Contains("ascension_paths", StringComparison.OrdinalIgnoreCase);
+      kept.Add(perk);
+      yield return perk;
+    }
+
+    foreach (var trigger in ScriptedTriggers(kept))
+    {
+      yield return trigger;
+    }
   }
+
+  /// <summary>
+  /// The scripted triggers (common/scripted_triggers) the definitions above use, and the ones those use,
+  /// so the rules engine can expand <c>is_regular_empire = yes</c> into what it checks. Of 1,600 or so,
+  /// only the reachable ones are kept.
+  /// </summary>
+  private IEnumerable<ReferenceItem> ScriptedTriggers(IEnumerable<ReferenceItem> items)
+  {
+    var all = definitions.Read("scripted_triggers").GroupBy(d => d.Key).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+    var reached = new HashSet<string>(StringComparer.Ordinal);
+    var queue = new Queue<string>(items.Where(i => i.Definition is not null).SelectMany(i => Keys(i.Definition!)).Where(all.ContainsKey).Distinct());
+    while (queue.TryDequeue(out var key))
+    {
+      if (reached.Add(key))
+      {
+        foreach (var used in Keys(ClausewitzJson.ToJson(all[key].Node)).Where(k => all.ContainsKey(k) && !reached.Contains(k)))
+        {
+          queue.Enqueue(used);
+        }
+      }
+    }
+
+    return reached.Order(StringComparer.Ordinal).Select(key => new ReferenceItem(
+      RefKind.ScriptedTrigger, key, key, string.Empty,
+      new JsonObject { ["file"] = all[key].File },
+      ClausewitzJson.ToJson(all[key].Node)));
+  }
+
+  /// <summary>Every key used anywhere in a definition (the names a scripted trigger can go by).</summary>
+  private static IEnumerable<string> Keys(JsonArray entries)
+  {
+    foreach (var entry in entries.OfType<JsonObject>())
+    {
+      if ((string?)entry["k"] is { Length: > 0 } key)
+      {
+        yield return key;
+      }
+
+      if (entry["v"] is JsonArray inner)
+      {
+        foreach (var nested in Keys(inner))
+        {
+          yield return nested;
+        }
+      }
+    }
+  }
+
+  /// <summary>
+  /// World preferences: trait_pc_X_preference is the preference for the planet class pc_X. The species
+  /// designer offers the ones whose class starts empires (initial = yes, not starting_planet = no) and
+  /// that aren't hidden (species_potential_add = { always = no }). The rest come from origins
+  /// (habitability_preference = pc_x) or events.
+  /// </summary>
+  private static void MarkPreference(ReferenceItem trait, ClausewitzNode node, IReadOnlyDictionary<string, ClausewitzNode> planetClasses)
+  {
+    if (!trait.Key.EndsWith("_preference", StringComparison.Ordinal))
+    {
+      return;
+    }
+
+    trait.Details["preference"] = true;
+    var match = System.Text.RegularExpressions.Regex.Match(trait.Key, "^trait_pc_(.+)_preference$");
+    var pickable = false;
+    if (match.Success)
+    {
+      var planetClass = "pc_" + match.Groups[1].Value;
+      trait.Details["planet_class"] = planetClass;
+      var hidden = node.Get("species_potential_add")?.Children is [{ Key: "always", Value: "no" }];
+      pickable = !hidden
+        && node.Str("initial") != "no"
+        && planetClasses.TryGetValue(planetClass, out var pc)
+        && pc.Str("initial") == "yes"
+        && pc.Str("starting_planet") != "no";
+    }
+
+    trait.Details["pickable_preference"] = pickable;
+  }
+
+  /// <summary>
+  /// Tradition trees (common/tradition_categories) and their traditions (common/traditions). A tree lists
+  /// its picks in order; its adoption and finish bonuses are traditions too. Each tradition records its
+  /// tree and its role (adopt, pick, finish); each tree its picks' names and what adopting and finishing give.
+  /// Trees the game never offers (potential = { always = no }, the tooltip dummy) are marked unplayable.
+  /// </summary>
+  private IEnumerable<ReferenceItem> TraditionItems()
+  {
+    var traditions = definitions.Read("traditions").ToDictionary(d => d.Key, StringComparer.Ordinal);
+    var placed = new Dictionary<string, (string Tree, string Role, int Order)>(StringComparer.Ordinal);
+
+    foreach (var definition in definitions.Read("tradition_categories"))
+    {
+      var tree = Item(RefKind.TraditionTree, definition, keepDefinition: true);
+      var picks = definition.Node.Get("traditions")?.Values() ?? [];
+      var adopt = definition.Node.Str("adoption_bonus");
+      var finish = definition.Node.Str("finish_bonus");
+      var playable = definition.Node.Get("potential")?.Children is [{ Key: "always", Value: "no" }] ? "no" : "yes";
+
+      tree.Details["playable"] = playable;
+      // 01_*.txt are the ascension path trees (genetics, cybernetics, psionics...) unlocked by a perk.
+      tree.Details["ascension"] = Path.GetFileName(definition.File).StartsWith("01_", StringComparison.Ordinal);
+      tree.Details["tradition_names"] = new JsonArray(picks.Select(p => JsonValue.Create(Name(p))).ToArray<JsonNode?>());
+      if (traditions.TryGetValue(adopt, out var adoptDefinition))
+      {
+        tree.Details["adopt_effects"] = Strings(Effects(RefKind.Tradition, adoptDefinition.Node));
+      }
+
+      if (traditions.TryGetValue(finish, out var finishDefinition))
+      {
+        tree.Details["finish_effects"] = Strings(Effects(RefKind.Tradition, finishDefinition.Node));
+      }
+
+      if (playable == "yes")
+      {
+        placed.TryAdd(adopt, (definition.Key, "adopt", 0));
+        for (var i = 0; i < picks.Count; i++)
+        {
+          placed.TryAdd(picks[i], (definition.Key, "pick", i + 1));
+        }
+
+        placed.TryAdd(finish, (definition.Key, "finish", picks.Count + 1));
+      }
+
+      yield return tree;
+    }
+
+    foreach (var definition in traditions.Values)
+    {
+      var tradition = Item(RefKind.Tradition, definition, keepDefinition: true);
+      if (placed.TryGetValue(definition.Key, out var where))
+      {
+        tradition.Details["tree"] = where.Tree;
+        tradition.Details["role"] = where.Role;
+        tradition.Details["order"] = where.Order;
+      }
+
+      yield return tradition;
+    }
+  }
+
+  private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(v => JsonValue.Create(v)).ToArray<JsonNode?>());
 
   private ReferenceItem Item(RefKind kind, Definition definition, bool keepDefinition)
   {
@@ -118,6 +286,9 @@ internal sealed class ReferenceExtractor(DefinitionReader definitions, Localisat
     [RefKind.Ethic] = (["custom_tooltip"], ["country_modifier", "pop_modifier"]),
     [RefKind.Authority] = (["custom_tooltip"], ["country_modifier"]),
     [RefKind.Technology] = (["custom_tooltip"], ["modifier"]),
+    [RefKind.TraditionTree] = ([], []),
+    [RefKind.Tradition] = (["custom_tooltip", "custom_tooltip_with_modifiers"], ["modifier"]),
+    [RefKind.AscensionPerk] = (["custom_tooltip", "custom_tooltip_with_modifiers"], ["modifier"]),
   };
 
   /// <summary>
@@ -187,7 +358,8 @@ internal sealed class ReferenceExtractor(DefinitionReader definitions, Localisat
       if (localisation.TryGetRaw(candidate, out _))
       {
         var name = localisation.Translate(candidate);
-        if (name.Length > 0)
+        // Text the game fills in by script ([GetCrimeDeviancy]) comes back as the key, readable: not a name.
+        if (name.Length > 0 && name != LocalisationTable.Pretty(candidate) && name != name.ToUpperInvariant())
         {
           return name;
         }

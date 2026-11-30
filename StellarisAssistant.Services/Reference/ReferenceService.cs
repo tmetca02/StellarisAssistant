@@ -52,7 +52,7 @@ internal sealed class ReferenceService(IDatabaseFacade database) : IReferenceSer
 
     await using var reader = await database.ExecuteReaderAsync(command, cancellationToken);
     return await reader.ReadAsync(cancellationToken)
-      ? new ReferenceImportInfo(GameVersion, reader.GetString(0), reader.GetInt32(1), reader.GetFieldValue<DateTimeOffset>(2))
+      ? new ReferenceImportInfo(GameVersion, reader.Get<string>("content_hash"), reader.Get<int>("item_count"), reader.Get<DateTimeOffset>("imported_at"))
       : null;
   }
 
@@ -82,13 +82,13 @@ internal sealed class ReferenceService(IDatabaseFacade database) : IReferenceSer
     while (await reader.ReadAsync(cancellationToken))
     {
       results.Add(new ReferenceSearchResult(
-        reader.GetInt64(0),
-        reader.GetFieldValue<RefKind>(1),
-        reader.GetString(2),
-        reader.GetString(3),
-        reader.GetString(4),
-        ParseObject(reader.GetString(5)),
-        reader.GetFloat(6)));
+        reader.Get<long>("ref_item_id"),
+        reader.Get<RefKind>("kind"),
+        reader.Get<string>("key"),
+        reader.Get<string>("name"),
+        reader.Get<string>("description"),
+        ParseObject(reader.Get<string>("details")),
+        reader.Get<float>("rank")));
     }
 
     return results;
@@ -119,14 +119,14 @@ internal sealed class ReferenceService(IDatabaseFacade database) : IReferenceSer
     while (await reader.ReadAsync(cancellationToken))
     {
       results.Add(new ReferenceSearchResult(
-        reader.GetInt64(0),
-        reader.GetFieldValue<RefKind>(1),
-        reader.GetString(2),
-        reader.GetString(3),
-        reader.GetString(4),
-        ParseObject(reader.GetString(5)),
-        reader.GetFloat(6),
-        reader.GetString(7)));
+        reader.Get<long>("ref_item_id"),
+        reader.Get<RefKind>("kind"),
+        reader.Get<string>("key"),
+        reader.Get<string>("name"),
+        reader.Get<string>("description"),
+        ParseObject(reader.Get<string>("details")),
+        reader.Get<float>("rank"),
+        reader.Get<string>("matched_by")));
     }
 
     return results;
@@ -143,7 +143,7 @@ internal sealed class ReferenceService(IDatabaseFacade database) : IReferenceSer
     await using var reader = await database.ExecuteReaderAsync(command, cancellationToken);
     while (await reader.ReadAsync(cancellationToken))
     {
-      items.Add(new ReferenceTextToEmbed(reader.GetInt64(0), reader.GetString(1)));
+      items.Add(new ReferenceTextToEmbed(reader.Get<long>("ref_item_id"), reader.Get<string>("text")));
     }
 
     return items;
@@ -177,13 +177,35 @@ internal sealed class ReferenceService(IDatabaseFacade database) : IReferenceSer
 
     await using var reader = await database.ExecuteReaderAsync(command, cancellationToken);
     return await reader.ReadAsync(cancellationToken)
-      ? new ReferenceEmbeddingStatus(reader.GetInt32(0), reader.GetInt32(1))
+      ? new ReferenceEmbeddingStatus(reader.Get<int>("item_count"), reader.Get<int>("embedded_count"))
       : new ReferenceEmbeddingStatus(0, 0);
   }
 
   /// <summary>"[0.1,-0.2,...]": pgvector's input format, written culture-invariant.</summary>
   internal static string VectorText(float[] vector) =>
     "[" + string.Join(',', vector.Select(v => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture))) + "]";
+
+  public async Task<IReadOnlyList<ReferenceItem>> GetDefinitionsAsync(IReadOnlyList<RefKind> kinds, CancellationToken cancellationToken = default)
+  {
+    await using var command = database.CreateCommand("fn_get_ref_definitions");
+    command.AddParameter("p_game_version", GameVersion);
+    command.AddParameter("p_kinds", kinds.ToArray()); // a ref_kind[]: Npgsql maps arrays of mapped enums too
+
+    var items = new List<ReferenceItem>();
+    await using var reader = await database.ExecuteReaderAsync(command, cancellationToken);
+    while (await reader.ReadAsync(cancellationToken))
+    {
+      items.Add(new ReferenceItem(
+        reader.Get<RefKind>("kind"),
+        reader.Get<string>("key"),
+        reader.Get<string>("name"),
+        reader.Get<string>("description"),
+        ParseObject(reader.Get<string>("details")),
+        reader.IsNull("definition") ? null : JsonNode.Parse(reader.Get<string>("definition")) as JsonArray));
+    }
+
+    return items;
+  }
 
   public async Task<ReferenceItem?> GetAsync(RefKind kind, string key, CancellationToken cancellationToken = default)
   {
@@ -199,12 +221,12 @@ internal sealed class ReferenceService(IDatabaseFacade database) : IReferenceSer
     }
 
     return new ReferenceItem(
-      reader.GetFieldValue<RefKind>(1),
-      reader.GetString(2),
-      reader.GetString(3),
-      reader.GetString(4),
-      ParseObject(reader.GetString(5)),
-      reader.IsDBNull(6) ? null : JsonNode.Parse(reader.GetString(6)) as JsonArray);
+      reader.Get<RefKind>("kind"),
+      reader.Get<string>("key"),
+      reader.Get<string>("name"),
+      reader.Get<string>("description"),
+      ParseObject(reader.Get<string>("details")),
+      reader.IsNull("definition") ? null : JsonNode.Parse(reader.Get<string>("definition")) as JsonArray);
   }
 
   /// <summary>The reference file embedded in StellarisAssistant.Data for <paramref name="gameVersion"/>, or null.</summary>

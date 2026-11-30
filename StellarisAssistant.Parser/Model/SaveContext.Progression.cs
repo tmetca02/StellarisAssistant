@@ -64,12 +64,12 @@ public sealed partial class SaveContext
   public Traditions GetTraditions()
   {
     var country = PlayerCountry;
-    var trees = new List<(string Key, string Short, string Name, List<string> Picked, bool Finished)>();
+    var trees = new List<(string Key, string Short, string Name, List<string> Picked, List<string> PickedKeys, bool Finished)>();
 
     foreach (var category in country?.Get("tradition_categories")?.Values() ?? [])
     {
       var shortName = category.StartsWith("tradition_", StringComparison.Ordinal) ? category["tradition_".Length..] : category;
-      trees.Add((category, shortName, Translate($"tr_{shortName}_adopt"), new List<string>(), false));
+      trees.Add((category, shortName, Translate($"tr_{shortName}_adopt"), new List<string>(), new List<string>(), false));
     }
 
     foreach (var tradition in country?.Get("traditions")?.Values() ?? [])
@@ -100,12 +100,13 @@ public sealed partial class SaveContext
       else
       {
         trees[index].Picked.Add(Translate(tradition));
+        trees[index].PickedKeys.Add(tradition);
       }
     }
 
     var perkKeys = country?.Get("ascension_perks")?.Values() ?? [];
     return new Traditions(
-      trees.Select(t => new TraditionTree(t.Key, t.Name, t.Picked, t.Finished)).ToList(),
+      trees.Select(t => new TraditionTree(t.Key, t.Name, t.Picked, t.Finished, t.PickedKeys)).ToList(),
       perkKeys.Select(Translate).ToList(),
       perkKeys);
   }

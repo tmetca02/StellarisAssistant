@@ -1,0 +1,169 @@
+﻿@* The Plan tab: the linked plan's tradition trees and ascension perks in order, marked from the save,
+   for a glance while playing. "Next" is the first step not yet taken; effects are a click away. *@
+
+<div class="plan">
+    <div class="next" role="status">
+        <div class="next-item">
+            <span class="label">Next tradition</span>
+            <strong>@(Plan.NextTradition ?? "All planned traditions taken")</strong>
+        </div>
+        <div class="next-item">
+            <span class="label">Next ascension perk</span>
+            <strong>@(Plan.NextPerk ?? (Plan.Perks.Count == 0 ? "None planned" : "All planned perks taken"))</strong>
+        </div>
+        <span class="muted small plan-name">@Plan.PlanName · version @Plan.Version · @Plan.TraditionsTaken of @Plan.TraditionsPlanned traditions</span>
+    </div>
+
+    <div class="columns">
+        <section class="col" aria-labelledby="plan-trees-h">
+            <h3 id="plan-trees-h">Traditions</h3>
+            @if (Plan.Trees.Count == 0)
+            {
+                <p class="muted small">The plan lists no tradition trees. Add them in the Empire Library.</p>
+            }
+            <ol class="trees">
+                @foreach (var tree in Plan.Trees)
+                {
+                    <li class="tree @Css(tree.Status)">
+                        <div class="tree-head">
+                            <span class="step" aria-hidden="true">@Mark(tree.Status)</span>
+                            <span class="tree-name">@tree.Name</span>
+                            @if (tree.IsAscension)
+                            {
+                                <span class="tag">Ascension</span>
+                            }
+                            <span class="muted small">@TreeState(tree)</span>
+                            <span class="sr-only">@StatusText(tree.Status)</span>
+                        </div>
+                        @if (tree.Note.Length > 0)
+                        {
+                            <p class="note">@tree.Note</p>
+                        }
+                        @if (tree.Picks.Count > 0)
+                        {
+                            <ol class="picks">
+                                @foreach (var pick in tree.Picks)
+                                {
+                                    <li class="pick @Css(pick.Status)">
+                                        <details>
+                                            <summary>
+                                                <span class="step" aria-hidden="true">@Mark(pick.Status)</span>
+                                                @pick.Name
+                                                <span class="sr-only">, @StatusText(pick.Status)</span>
+                                            </summary>
+                                            @Effects(pick.Effects)
+                                        </details>
+                                    </li>
+                                }
+                            </ol>
+                        }
+                        @if (tree.AdoptEffects.Count > 0 || tree.FinishEffects.Count > 0)
+                        {
+                            <details class="bonuses">
+                                <summary class="muted small">Adoption and finish bonuses</summary>
+                                @if (tree.AdoptEffects.Count > 0)
+                                {
+                                    <p class="small">Adopt:</p>
+                                    @Effects(tree.AdoptEffects)
+                                }
+                                @if (tree.FinishEffects.Count > 0)
+                                {
+                                    <p class="small">Finish:</p>
+                                    @Effects(tree.FinishEffects)
+                                }
+                            </details>
+                        }
+                    </li>
+                }
+            </ol>
+            @if (Plan.OffPlanTrees.Count > 0)
+            {
+                <p class="muted small off-plan">Also adopted, not in the plan: @string.Join(", ", Plan.OffPlanTrees)</p>
+            }
+        </section>
+
+        <section class="col" aria-labelledby="plan-perks-h">
+            <h3 id="plan-perks-h">Ascension perks</h3>
+            @if (Plan.Perks.Count == 0)
+            {
+                <p class="muted small">The plan lists no ascension perks.</p>
+            }
+            <ol class="perks">
+                @foreach (var perk in Plan.Perks)
+                {
+                    <li class="perk @Css(perk.Status)">
+                        <details>
+                            <summary>
+                                <span class="step" aria-hidden="true">@Mark(perk.Status)</span>
+                                @perk.Name
+                                <span class="sr-only">, @StatusText(perk.Status)</span>
+                            </summary>
+                            @Effects(perk.Effects)
+                        </details>
+                        @if (perk.Note.Length > 0)
+                        {
+                            <p class="note">@perk.Note</p>
+                        }
+                    </li>
+                }
+            </ol>
+            @if (Plan.OffPlanPerks.Count > 0)
+            {
+                <p class="muted small off-plan">Also taken, not in the plan: @string.Join(", ", Plan.OffPlanPerks)</p>
+            }
+
+            @if (Plan.Notes.Length > 0)
+            {
+                <h3 class="notes-h">Notes</h3>
+                <p class="notes">@Plan.Notes</p>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PlanProgress Plan { get; set; } = default!;
+
+    private static string Css(PlanStepStatus status) => status switch
+    {
+        PlanStepStatus.Taken => "taken",
+        PlanStepStatus.Next => "is-next",
+        _ => "planned",
+    };
+
+    private static string Mark(PlanStepStatus status) => status switch
+    {
+        PlanStepStatus.Taken => "\u2713",
+        PlanStepStatus.Next => "\u25B6",
+        _ => "\u25CB",
+    };
+
+    private static string StatusText(PlanStepStatus status) => status switch
+    {
+        PlanStepStatus.Taken => "taken",
+        PlanStepStatus.Next => "next",
+        _ => "planned",
+    };
+
+    private static string TreeState(PlannedTree tree) =>
+        tree.IsFinished ? "finished"
+        : tree.IsAdopted ? $"{tree.Picks.Count(p => p.Status == PlanStepStatus.Taken)} of {tree.Picks.Count} picks"
+        : "not adopted";
+
+    private static RenderFragment Effects(IReadOnlyList<string> effects) => __builder =>
+    {
+        if (effects.Count == 0)
+        {
+            <p class="muted small effects">No effects listed in the game files.</p>
+        }
+        else
+        {
+            <ul class="effects">
+                @foreach (var effect in effects)
+                {
+                    <li>@effect</li>
+                }
+            </ul>
+        }
+    };
+}

@@ -39,7 +39,7 @@ AS $$
         SELECT r.*
         FROM ref_items AS r
         WHERE r.game_version = p_game_version
-          AND (p_kind IS NULL OR r.kind = p_kind)
+          AND (r.kind = p_kind OR (p_kind IS NULL AND r.kind <> 'scripted_trigger'))
           AND (p_include_unplayable OR coalesce(r.details ->> 'playable', 'yes') <> 'no')
     ),
     words AS

@@ -102,20 +102,19 @@ internal sealed class AlertService(IDatabaseFacade database) : IAlertService
       var alerts = new List<Alert>();
       while (await reader.ReadAsync(cancellationToken))
       {
-        string? Text(int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
         alerts.Add(new Alert(
-          reader.GetInt64(0),
-          reader.GetString(1),
-          reader.GetString(2),
-          reader.GetFieldValue<AlertSeverity>(3),
-          reader.GetString(4),
-          reader.GetString(5),
-          JsonNode.Parse(reader.GetString(6))?.AsObject() ?? [],
-          reader.GetFieldValue<AlertStatus>(7),
-          reader.GetString(8),
-          reader.GetString(9),
-          Text(10),
-          Text(11)));
+          reader.Get<long>("alert_id"),
+          reader.Get<string>("detector"),
+          reader.Get<string>("fingerprint"),
+          reader.Get<AlertSeverity>("severity"),
+          reader.Get<string>("title"),
+          reader.Get<string>("detail"),
+          JsonNode.Parse(reader.Get<string>("evidence"))?.AsObject() ?? [],
+          reader.Get<AlertStatus>("status"),
+          reader.Get<string>("raised_at"),
+          reader.Get<string>("updated_at"),
+          reader.GetOrNull<string>("resolved_at"),
+          reader.GetOrNull<string>("snoozed_until")));
       }
 
       return alerts;

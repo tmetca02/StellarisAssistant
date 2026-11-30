@@ -22,6 +22,7 @@ internal static class DataSourceFactory
     builder.MapEnum<ChatEntryKind>("chat_entry_kind");
     builder.MapEnum<AlertRuleStatus>("alert_rule_status");
     builder.MapEnum<AlertRuleSource>("alert_rule_source");
+    builder.MapEnum<PlanKind>("plan_kind");
 
     return builder.Build();
   }

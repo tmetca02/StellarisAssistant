@@ -20,13 +20,13 @@ internal sealed class GameService(IDatabaseFacade database) : IGameService
     while (await reader.ReadAsync(cancellationToken))
     {
       games.Add(new Game(
-        reader.GetInt64(0),
-        reader.GetString(1),
-        reader.GetString(2),
-        reader.GetString(3),
-        reader.GetFieldValue<GameStatus>(4),
-        reader.GetFieldValue<DateTimeOffset>(5),
-        reader.GetFieldValue<DateTimeOffset>(6)));
+        reader.Get<long>("game_id"),
+        reader.Get<string>("save_folder"),
+        reader.Get<string>("empire_name"),
+        reader.Get<string>("game_version"),
+        reader.Get<GameStatus>("status"),
+        reader.Get<DateTimeOffset>("created_at"),
+        reader.Get<DateTimeOffset>("updated_at")));
     }
 
     return games;
@@ -41,15 +41,15 @@ internal sealed class GameService(IDatabaseFacade database) : IGameService
     while (await reader.ReadAsync(cancellationToken))
     {
       games.Add(new GameSummary(
-        reader.GetInt64(0),
-        reader.GetString(1),
-        reader.GetString(2),
-        reader.GetString(3),
-        reader.GetFieldValue<GameStatus>(4),
-        reader.IsDBNull(5) ? null : reader.GetString(5),
-        reader.IsDBNull(6) ? null : reader.GetString(6),
-        reader.GetInt32(7),
-        reader.GetFieldValue<DateTimeOffset>(8)));
+        reader.Get<long>("game_id"),
+        reader.Get<string>("save_folder"),
+        reader.Get<string>("empire_name"),
+        reader.Get<string>("game_version"),
+        reader.Get<GameStatus>("status"),
+        reader.GetOrNull<string>("first_game_date"),
+        reader.GetOrNull<string>("latest_game_date"),
+        reader.Get<int>("save_count"),
+        reader.Get<DateTimeOffset>("updated_at")));
     }
 
     return games;

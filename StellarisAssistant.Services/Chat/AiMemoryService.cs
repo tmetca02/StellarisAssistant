@@ -19,13 +19,13 @@ internal sealed class AiMemoryService(IDatabaseFacade database) : IAiMemoryServi
     while (await reader.ReadAsync(cancellationToken))
     {
       memories.Add(new AiMemory(
-        reader.GetInt64(0),
-        reader.IsDBNull(1) ? null : reader.GetInt64(1),
-        reader.IsDBNull(2) ? null : reader.GetString(2),
-        reader.GetString(3),
-        reader.IsDBNull(4) ? null : reader.GetString(4),
-        reader.GetFieldValue<DateTimeOffset>(5),
-        reader.GetFieldValue<DateTimeOffset>(6)));
+        reader.Get<long>("memory_id"),
+        reader.GetNullable<long>("game_id"),
+        reader.GetOrNull<string>("game_name"),
+        reader.Get<string>("content"),
+        reader.GetOrNull<string>("created_game_date"),
+        reader.Get<DateTimeOffset>("created_at"),
+        reader.Get<DateTimeOffset>("updated_at")));
     }
 
     return memories;

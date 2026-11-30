@@ -89,7 +89,7 @@ internal sealed class SnapshotService(IDatabaseFacade database, IOptionsMonitor<
       return null;
     }
 
-    return new HistoricalState(reader.GetInt64(0), reader.GetString(1), ParseState(reader.GetString(2)));
+    return new HistoricalState(reader.Get<long>("snapshot_id"), reader.Get<string>("game_date"), ParseState(reader.Get<string>("state")));
   }
 
   public async Task<IReadOnlyList<SnapshotInfo>> GetSnapshotsAsync(long gameId, CancellationToken cancellationToken = default)
@@ -102,12 +102,12 @@ internal sealed class SnapshotService(IDatabaseFacade database, IOptionsMonitor<
     while (await reader.ReadAsync(cancellationToken))
     {
       snapshots.Add(new SnapshotInfo(
-        reader.GetInt64(0),
-        reader.GetString(1),
-        reader.GetFieldValue<SnapshotKind>(2),
-        reader.IsDBNull(3) ? null : reader.GetInt64(3),
-        reader.GetInt32(4),
-        reader.GetFieldValue<DateTimeOffset>(5)));
+        reader.Get<long>("snapshot_id"),
+        reader.Get<string>("game_date"),
+        reader.Get<SnapshotKind>("kind"),
+        reader.GetNullable<long>("base_snapshot_id"),
+        reader.Get<int>("payload_bytes"),
+        reader.Get<DateTimeOffset>("created_at")));
     }
 
     return snapshots;
@@ -133,12 +133,11 @@ internal sealed class SnapshotService(IDatabaseFacade database, IOptionsMonitor<
     while (await reader.ReadAsync(cancellationToken))
     {
       // By column name: the function returns the table's row type (SETOF snapshot_metrics).
-      double D(string column) => reader.GetDouble(reader.GetOrdinal(column));
-      var ideology = reader.GetOrdinal("ideology_strength");
+      double D(string column) => reader.Get<double>(column);
 
       rows.Add(new SnapshotMetrics
       {
-        GameDate = reader.GetString(reader.GetOrdinal("game_date")),
+        GameDate = reader.Get<string>("game_date"),
         Energy = D("energy"),
         Minerals = D("minerals"),
         Food = D("food"),
@@ -159,10 +158,10 @@ internal sealed class SnapshotService(IDatabaseFacade database, IOptionsMonitor<
         SocietyResearch = D("society_research"),
         EngineeringResearch = D("engineering_research"),
         FleetPower = D("fleet_power"),
-        Colonies = reader.GetInt32(reader.GetOrdinal("colonies")),
-        Pops = reader.GetInt64(reader.GetOrdinal("pops")),
-        Technologies = reader.GetInt32(reader.GetOrdinal("technologies")),
-        IdeologyStrength = reader.IsDBNull(ideology) ? null : reader.GetDouble(ideology),
+        Colonies = reader.Get<int>("colonies"),
+        Pops = reader.Get<long>("pops"),
+        Technologies = reader.Get<int>("technologies"),
+        IdeologyStrength = reader.GetNullable<double>("ideology_strength"),
       });
     }
 
@@ -185,7 +184,7 @@ internal sealed class SnapshotService(IDatabaseFacade database, IOptionsMonitor<
         return null;
       }
 
-      return new CurrentState(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), ParseState(reader.GetString(3)));
+      return new CurrentState(reader.Get<long>("snapshot_id"), reader.Get<string>("game_date"), reader.Get<string>("last_bookmark_date"), ParseState(reader.Get<string>("state")));
     }
   }
 

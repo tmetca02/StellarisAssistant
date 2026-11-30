@@ -41,6 +41,9 @@ public sealed record SectorBoard
 
   /// <summary>Researched technologies by discipline and tier; null without the game's reference data.</summary>
   public required ResearchProgress? ResearchProgress { get; init; }
+
+  /// <summary>The plan this game follows, set against the save's traditions and perks; null when no plan is linked.</summary>
+  public PlanProgress? Plan { get; init; }
   public required MilitarySummary Military { get; init; }
   public required IReadOnlyList<ThreatLine> Threats { get; init; }
   public required IReadOnlyList<DiplomacyLine> Diplomacy { get; init; }

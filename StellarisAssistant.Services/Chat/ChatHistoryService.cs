@@ -20,15 +20,15 @@ internal sealed class ChatHistoryService(IDatabaseFacade database) : IChatHistor
     while (await reader.ReadAsync(cancellationToken))
     {
       conversations.Add(new ChatConversation(
-        reader.GetInt64(0),
-        reader.GetString(1),
-        Text(reader, 2),
-        Text(reader, 3),
-        reader.GetInt32(4),
-        reader.GetInt64(5),
-        reader.GetInt64(6),
-        reader.GetFieldValue<DateTimeOffset>(7),
-        reader.GetFieldValue<DateTimeOffset>(8)));
+        reader.Get<long>("conversation_id"),
+        reader.Get<string>("title"),
+        reader.GetOrNull<string>("started_game_date"),
+        reader.GetOrNull<string>("last_game_date"),
+        reader.Get<int>("entry_count"),
+        reader.Get<long>("input_tokens"),
+        reader.Get<long>("output_tokens"),
+        reader.Get<DateTimeOffset>("created_at"),
+        reader.Get<DateTimeOffset>("updated_at")));
     }
 
     return conversations;
@@ -56,12 +56,12 @@ internal sealed class ChatHistoryService(IDatabaseFacade database) : IChatHistor
     while (await reader.ReadAsync(cancellationToken))
     {
       usage.Add(new TokenUsage(
-        reader.GetFieldValue<DateOnly>(0),
-        reader.IsDBNull(1) ? null : reader.GetString(1),
-        reader.GetInt64(2),
-        reader.GetInt64(3),
-        reader.GetInt32(4),
-        reader.GetBoolean(5)));
+        reader.Get<DateOnly>("month"),
+        reader.GetOrNull<string>("model"),
+        reader.Get<long>("input_tokens"),
+        reader.Get<long>("output_tokens"),
+        reader.Get<int>("replies"),
+        reader.Get<bool>("is_total")));
     }
 
     return usage;
@@ -97,12 +97,12 @@ internal sealed class ChatHistoryService(IDatabaseFacade database) : IChatHistor
     while (await reader.ReadAsync(cancellationToken))
     {
       entries.Add(new ChatEntry(
-        reader.GetFieldValue<ChatEntryKind>(1),
-        reader.GetString(2),
-        ToolCalls(reader.GetString(3)),
-        reader.IsDBNull(4) ? null : reader.GetInt64(4),
-        reader.IsDBNull(5) ? null : reader.GetInt64(5),
-        Text(reader, 6)));
+        reader.Get<ChatEntryKind>("kind"),
+        reader.Get<string>("text"),
+        ToolCalls(reader.Get<string>("tool_calls")),
+        reader.GetNullable<long>("input_tokens"),
+        reader.GetNullable<long>("output_tokens"),
+        reader.GetOrNull<string>("game_date")));
     }
 
     return entries;
@@ -118,7 +118,7 @@ internal sealed class ChatHistoryService(IDatabaseFacade database) : IChatHistor
     await using var reader = await database.ExecuteReaderAsync(command, cancellationToken);
     while (await reader.ReadAsync(cancellationToken))
     {
-      messages.Add(new StoredChatMessage(reader.GetString(1), reader.GetString(2)));
+      messages.Add(new StoredChatMessage(reader.Get<string>("role"), reader.Get<string>("message")));
     }
 
     return messages;
@@ -143,13 +143,13 @@ internal sealed class ChatHistoryService(IDatabaseFacade database) : IChatHistor
     while (await reader.ReadAsync(cancellationToken))
     {
       hits.Add(new ChatSearchHit(
-        reader.GetInt64(0),
-        reader.GetString(1),
-        reader.GetFieldValue<ChatEntryKind>(2),
-        Text(reader, 3),
-        reader.GetFieldValue<DateTimeOffset>(4),
-        reader.GetString(5),
-        reader.GetFloat(6)));
+        reader.Get<long>("conversation_id"),
+        reader.Get<string>("title"),
+        reader.Get<ChatEntryKind>("kind"),
+        reader.GetOrNull<string>("game_date"),
+        reader.Get<DateTimeOffset>("created_at"),
+        reader.Get<string>("excerpt"),
+        reader.Get<float>("rank")));
     }
 
     return hits;
@@ -188,5 +188,4 @@ internal sealed class ChatHistoryService(IDatabaseFacade database) : IChatHistor
         .ToList()
       : [];
 
-  private static string? Text(DbDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 }

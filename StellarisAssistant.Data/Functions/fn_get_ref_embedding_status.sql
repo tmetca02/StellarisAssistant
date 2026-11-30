@@ -16,5 +16,6 @@ AS $$
     SELECT count(*)::integer,
            (count(*) FILTER (WHERE r.embedding IS NOT NULL AND r.embedding_model = p_model))::integer
     FROM ref_items AS r
-    WHERE r.game_version = p_game_version;
+    WHERE r.game_version = p_game_version
+      AND r.kind <> 'scripted_trigger';
 $$;

@@ -348,6 +348,9 @@ public class GameToolsTests
 
     public Task SaveEmbeddingsAsync(string model, IReadOnlyList<(long Id, float[] Vector)> embeddings, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    public Task<IReadOnlyList<ReferenceItem>> GetDefinitionsAsync(IReadOnlyList<RefKind> kinds, CancellationToken cancellationToken = default) =>
+      Task.FromResult<IReadOnlyList<ReferenceItem>>([]);
+
     public Task<ReferenceEmbeddingStatus> GetEmbeddingStatusAsync(string model, CancellationToken cancellationToken = default) =>
       Task.FromResult(new ReferenceEmbeddingStatus(0, 0));
   }

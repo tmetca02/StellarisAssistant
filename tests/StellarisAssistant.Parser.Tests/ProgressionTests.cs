@@ -93,6 +93,8 @@ public class ProgressionTests
     var discovery = traditions.Trees[0];
     Assert.Equal("Discovery", discovery.Name);
     Assert.Equal(2, discovery.Picked.Count);
+    Assert.Equal(2, discovery.PickedKeys!.Count);
+    Assert.All(discovery.PickedKeys, key => Assert.StartsWith("tr_discovery_", key));
     Assert.True(discovery.IsFinished);
     Assert.Single(traditions.Trees[1].Picked);
     Assert.False(traditions.Trees[1].IsFinished);

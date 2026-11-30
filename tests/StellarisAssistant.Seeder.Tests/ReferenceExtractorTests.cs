@@ -80,6 +80,56 @@ public sealed class ReferenceExtractorTests : IDisposable
     Assert.Equal("physics", (string?)tech.Details["area"]);
   }
 
+  [Fact]
+  public void Reads_tradition_trees_traditions_and_ascension_perks()
+  {
+    Write("common/tradition_categories/00_discovery.txt", """
+      tradition_discovery = {
+        adoption_bonus = "tr_discovery_adopt"
+        finish_bonus = "tr_discovery_finish"
+        traditions = { "tr_discovery_science_division" "tr_discovery_faith_in_science" }
+      }
+      """);
+    Write("common/tradition_categories/01_genetics.txt", """
+      tradition_genetics = { adoption_bonus = "tr_genetics_adopt" finish_bonus = "tr_genetics_finish" traditions = { "tr_genetics_a" } }
+      """);
+    Write("common/tradition_categories/02_flexible_dummy.txt", """
+      tradition_dummy = { adoption_bonus = "x" finish_bonus = "y" potential = { always = no } traditions = { "tr_discovery_science_division" } }
+      """);
+    Write("common/traditions/00_discovery.txt", """
+      tr_discovery_adopt = { modifier = { category_research_speed_mult = 0.1 } }
+      tr_discovery_science_division = { modifier = { country_science_leader_cap_add = 1 } }
+      tr_discovery_faith_in_science = { }
+      tr_discovery_finish = { modifier = { ascension_perks_add = 1 } }
+      """);
+    Write("common/ascension_perks/00_ascension_perks.txt", "ap_technological_ascendancy = { modifier = { rare_tech_draw_chance_mult = 0.5 } }\n");
+    Write("common/ascension_perks/00_ascension_paths.txt", "ap_engineered_evolution = { }\n");
+
+    var items = Extract();
+    var discovery = items.Single(i => i.Key == "tradition_discovery");
+    var pick = items.Single(i => i.Key == "tr_discovery_faith_in_science");
+
+    Assert.Equal(RefKind.TraditionTree, discovery.Kind);
+    Assert.Equal("yes", (string?)discovery.Details["playable"]);
+    Assert.False((bool)discovery.Details["ascension"]!);
+    Assert.True((bool)items.Single(i => i.Key == "tradition_genetics").Details["ascension"]!);
+    Assert.Equal("no", (string?)items.Single(i => i.Key == "tradition_dummy").Details["playable"]);
+    // No localisation in this fixture: the keys, readable.
+    Assert.Equal(["Discovery Science Division", "Discovery Faith In Science"], discovery.Details["tradition_names"]!.AsArray().Select(n => (string?)n));
+    Assert.Single(discovery.Details["adopt_effects"]!.AsArray());
+
+    Assert.Equal(RefKind.Tradition, pick.Kind);
+    Assert.Equal("tradition_discovery", (string?)pick.Details["tree"]); // the real tree, not the dummy listing it too
+    Assert.Equal("pick", (string?)pick.Details["role"]);
+    Assert.Equal(2, (int)pick.Details["order"]!);
+    Assert.Equal("finish", (string?)items.Single(i => i.Key == "tr_discovery_finish").Details["role"]);
+
+    var perks = items.Where(i => i.Kind == RefKind.AscensionPerk).ToList();
+    Assert.Equal(2, perks.Count);
+    Assert.True((bool)perks.Single(p => p.Key == "ap_engineered_evolution").Details["path"]!);
+    Assert.NotEmpty(perks.Single(p => p.Key == "ap_technological_ascendancy").Details["effects"]!.AsArray());
+  }
+
   private void Write(string relative, string text)
   {
     var path = Path.Combine(_root, relative);

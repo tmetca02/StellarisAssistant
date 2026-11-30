@@ -1,0 +1,158 @@
+﻿@using StellarisAssistant.Rules.Design
+@* An ordered list of game keys: chips to reorder or remove, and a picker to add more. Edits the list in
+   place and raises OnChanged after every change, so the page re-runs the rules (points, the design
+   check, what the other pickers offer). Picking in the list previews what the option does before it's
+   added; clicking a chip shows what a picked one does. *@
+
+<div class="key-list">
+    <span class="key-label" id="@($"{Id}-label")">@Label</span>
+    @if (Items.Any(Shown))
+    {
+        <ol class="chips" aria-labelledby="@($"{Id}-label")">
+            @for (var i = 0; i < Items.Count; i++)
+            {
+                var index = i;
+                var key = Items[index];
+                if (!Shown(key))
+                {
+                    continue;
+                }
+                var label = LabelOf(key);
+                <li class="chip @(_shown == key ? "open" : "")">
+                    @if (Describe is not null)
+                    {
+                        <button type="button" class="chip-name" aria-expanded="@(_shown == key ? "true" : "false")"
+                                aria-label="@($"{label}: show what it does")" @onclick="() => Toggle(key)">@label</button>
+                    }
+                    else
+                    {
+                        <span>@label</span>
+                    }
+                    <button type="button" aria-label="Move @label earlier" disabled="@(index == 0)" @onclick="() => Move(index, -1)">‹</button>
+                    <button type="button" aria-label="Move @label later" disabled="@(index == Items.Count - 1)" @onclick="() => Move(index, 1)">›</button>
+                    <button type="button" aria-label="Remove @label" @onclick="() => Remove(index)">✕</button>
+                </li>
+            }
+        </ol>
+    }
+    <div class="add">
+        <select aria-label="@($"Add to {Label}")" @bind="_pick" @bind:after="Preview">
+            <option value="">@(Available.Count == 0 ? "Nothing else fits" : "Add…")</option>
+            @foreach (var option in Available)
+            {
+                <option value="@option.Key">@option.Label</option>
+            }
+        </select>
+        <button type="button" class="btn" disabled="@(_pick.Length == 0)" @onclick="Add">Add</button>
+        @if (Summary is { } summary)
+        {
+            <span class="summary @(SummaryIsBad ? "bad" : "")">@summary</span>
+        }
+        @if (AddAllLabel is { } addAll && Available.Count > 0)
+        {
+            <button type="button" class="btn" @onclick="AddRest">@addAll</button>
+        }
+    </div>
+    @if (Describe is not null && _shown is { } shown)
+    {
+        <ItemInfoView Title="@LabelOf(shown)" Info="Describe(shown)" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public List<string> Items { get; set; } = [];
+
+    /// <summary>What can be added now; only valid choices (the rules engine leaves the rest out).</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<RefOption> Options { get; set; } = [];
+
+    /// <summary>A prefix for element ids, unique on the page.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+
+    /// <summary>When set, a button that adds every option not yet listed, in the options' order.</summary>
+    [Parameter] public string? AddAllLabel { get; set; }
+
+    /// <summary>Names for listed keys the options don't hold (picked ones aren't options any more).</summary>
+    [Parameter] public Func<string, string>? NameOf { get; set; }
+
+    /// <summary>What a key does, for the preview; no preview without it.</summary>
+    [Parameter] public Func<string, ItemInfo?>? Describe { get; set; }
+
+    /// <summary>A line beside the picker, e.g. "2 of 3 points".</summary>
+    [Parameter] public string? Summary { get; set; }
+
+    [Parameter] public bool SummaryIsBad { get; set; }
+
+    /// <summary>Listed keys another picker handles: kept in the list, not shown as chips.</summary>
+    [Parameter] public Func<string, bool>? Hidden { get; set; }
+
+    private bool Shown(string key) => Hidden?.Invoke(key) != true;
+
+    /// <summary>Raised after every change to the list, so the page re-runs the rules.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private string _pick = string.Empty;
+
+    /// <summary>The key whose effects are shown: the one picked in the list, or a chip clicked.</summary>
+    private string? _shown;
+
+    private IReadOnlyList<RefOption> Available => Options.Where(o => !o.Disabled && !Items.Contains(o.Key)).ToList();
+
+    private string LabelOf(string key) => Options.FirstOrDefault(o => o.Key == key)?.Label ?? NameOf?.Invoke(key) ?? key;
+
+    private void Preview() => _shown = _pick.Length > 0 ? _pick : null;
+
+    private void Toggle(string key) => _shown = _shown == key ? null : key;
+
+    protected override void OnParametersSet()
+    {
+        // The rules changed what fits: a pick that no longer does is dropped.
+        if (_pick.Length > 0 && Available.All(o => o.Key != _pick))
+        {
+            if (_shown == _pick)
+            {
+                _shown = null;
+            }
+
+            _pick = string.Empty;
+        }
+    }
+
+    private async Task Add()
+    {
+        if (_pick.Length > 0 && Available.Any(o => o.Key == _pick))
+        {
+            Items.Add(_pick);
+        }
+
+        _pick = string.Empty;
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task AddRest()
+    {
+        Items.AddRange(Available.Select(o => o.Key).ToList());
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Remove(int index)
+    {
+        if (_shown == Items[index])
+        {
+            _shown = null;
+        }
+
+        Items.RemoveAt(index);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Move(int index, int by)
+    {
+        var to = index + by;
+        if (to >= 0 && to < Items.Count)
+        {
+            (Items[index], Items[to]) = (Items[to], Items[index]);
+            await OnChanged.InvokeAsync();
+        }
+    }
+}

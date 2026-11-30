@@ -1,0 +1,26 @@
+﻿@using StellarisAssistant.Rules.Design
+@* The options a picker leaves out because they don't fit the rest of the design, with why: so a
+   missing origin or civic can be found ("Lost Makers: needs Machine Intelligence"). *@
+
+@{
+    var blocked = Options.Where(o => o.IsBlocked).ToList();
+}
+@if (blocked.Count > 0)
+{
+    <details class="not-listed">
+        <summary>@blocked.Count @What not listed: why</summary>
+        <ul>
+            @foreach (var option in blocked)
+            {
+                <li><strong>@option.Name</strong>: @string.Join("; ", option.Reasons)</li>
+            }
+        </ul>
+    </details>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<DesignOption> Options { get; set; } = [];
+
+    /// <summary>"origins", "civics"...</summary>
+    [Parameter, EditorRequired] public string What { get; set; } = string.Empty;
+}

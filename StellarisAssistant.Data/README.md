@@ -168,3 +168,33 @@ calendar month in the player's time zone (`created_at AT TIME ZONE p_time_zone`)
 `GROUP BY ROLLUP (month, model)`: one pass gives each model's row and a total row per month, which
 `GROUPING(model) = 1` marks. The partial index `chat_entries_usage_idx` holds only rows with tokens.
 The chat checks the month's total against the monthly budget before every question.
+
+## Empire plans
+
+`empire_plans` holds one row per plan: a `template`, or a `run` started from one for a game
+(`plan_kind`). What a plan says lives in `empire_plan_versions`, one row per saved version and never
+updated, so the history is a lookup. The design is typed columns with `text[]` arrays for traits,
+ethics and civics (a GIN index on civics answers `civics @> ARRAY['civic_x']`). Ethics, authority,
+civics and origin are the empire's; name, archetype (BIOLOGICAL, LITHOID or MACHINE, held to those by
+a CHECK) and traits are the founder species', with a second set of species columns for the second
+starting species some origins and civics add (null without one). The strategy is jsonb:
+ordered tradition trees with their picks, and ordered ascension perks, each with a note. A CHECK keeps
+both lists arrays.
+
+- `sp_save_plan` adds the next version, or nothing when the content equals the latest version: a
+  row comparison with `IS NOT DISTINCT FROM`, which treats two nulls as equal.
+- `sp_start_plan_run` copies a template's latest version into a new run with `INSERT ... SELECT` and
+  links it to the game.
+- A game follows one run at a time: the partial unique index `empire_plans_one_run_per_game` allows
+  any number of archived runs per game, but only one that isn't. Starting or linking another run
+  archives the old one first.
+- `fn_get_plans` and `fn_get_game_plan` pick each plan's newest version with `LATERAL ... ORDER BY
+  version DESC LIMIT 1`. The board's Plan tab reads `fn_get_game_plan`.
+
+Tradition trees, traditions and ascension perks are reference data too (`ref_kind` gained three
+values in `Deltas/0005`), so the plan editor and the Plan tab name them and show their effects.
+
+The editor checks designs with the rules engine in StellarisAssistant.Rules (`Design/`), which reads
+the definitions `fn_get_ref_definitions` returns. It fetches several kinds in one call with
+`kind = ANY (p_kinds)`, where `p_kinds` is a `ref_kind[]`.
+

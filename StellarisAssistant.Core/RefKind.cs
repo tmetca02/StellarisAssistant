@@ -12,4 +12,10 @@ public enum RefKind
   Ethic,
   Authority,
   Technology,
+  TraditionTree,
+  Tradition,
+  AscensionPerk,
+
+  /// <summary>A named trigger from common/scripted_triggers (is_regular_empire...), kept so the rules engine can expand it.</summary>
+  ScriptedTrigger,
 }

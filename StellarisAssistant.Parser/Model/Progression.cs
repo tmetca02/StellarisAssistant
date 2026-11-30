@@ -18,8 +18,8 @@ public sealed record ResearchItem(string Area, string Key, string Name, double P
 /// <summary>Adopted tradition trees and ascension perks.</summary>
 public sealed record Traditions(IReadOnlyList<TraditionTree> Trees, IReadOnlyList<string> AscensionPerks, IReadOnlyList<string> AscensionPerkKeys);
 
-/// <summary>An adopted tradition tree: the traditions picked so far, and whether it's finished.</summary>
-public sealed record TraditionTree(string Key, string Name, IReadOnlyList<string> Picked, bool IsFinished);
+/// <summary>An adopted tradition tree: the traditions picked so far (names, and their keys in the same order), and whether it's finished.</summary>
+public sealed record TraditionTree(string Key, string Name, IReadOnlyList<string> Picked, bool IsFinished, IReadOnlyList<string>? PickedKeys = null);
 
 /// <summary>A species the player owns, with its traits and the rights applied to it.</summary>
 public sealed record SpeciesInfo(

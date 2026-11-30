@@ -42,6 +42,11 @@
                 aria-controls="panel-overview" @onclick="() => _tab = Tab.Overview">Overview</button>
         <button type="button" role="tab" id="tab-research" class="tab" aria-selected="@(_tab == Tab.Research ? "true" : "false")"
                 aria-controls="panel-research" @onclick="() => _tab = Tab.Research">Research</button>
+        @if (Board.Plan is not null)
+        {
+            <button type="button" role="tab" id="tab-plan" class="tab" aria-selected="@(_tab == Tab.Plan ? "true" : "false")"
+                    aria-controls="panel-plan" @onclick="() => _tab = Tab.Plan">Plan</button>
+        }
         @if (HasAlertsTab)
         {
             <button type="button" role="tab" id="tab-alerts" class="tab alerts-tab" aria-selected="@(_tab == Tab.Alerts ? "true" : "false")"
@@ -55,6 +60,12 @@
     {
         <div role="tabpanel" id="panel-alerts" aria-labelledby="tab-alerts">
             @AlertsContent
+        </div>
+    }
+    else if (_tab == Tab.Plan && Board.Plan is { } plan)
+    {
+        <div role="tabpanel" id="panel-plan" aria-labelledby="tab-plan">
+            <PlanView Plan="plan" />
         </div>
     }
     else
@@ -382,6 +393,7 @@
     {
         Overview,
         Research,
+        Plan,
         Alerts,
     }
 
@@ -425,8 +437,8 @@
             }
         }
 
-        // Everything reviewed: the tab goes away, and the board shows the overview.
-        if (_tab == Tab.Alerts && !HasAlertsTab)
+        // Everything reviewed: the tab goes away, and the board shows the overview. Likewise when the plan is unlinked.
+        if ((_tab == Tab.Alerts && !HasAlertsTab) || (_tab == Tab.Plan && Board.Plan is null))
         {
             _tab = Tab.Overview;
         }

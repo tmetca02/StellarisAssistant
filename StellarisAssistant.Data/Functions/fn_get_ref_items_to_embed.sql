@@ -20,6 +20,7 @@ AS $$
            || CASE WHEN r.description <> '' THEN '. ' || r.description ELSE '' END
     FROM ref_items AS r
     WHERE r.game_version = p_game_version
+      AND r.kind <> 'scripted_trigger' -- rules-engine plumbing, never searched by meaning
       AND (r.embedding IS NULL OR r.embedding_model IS DISTINCT FROM p_model)
     ORDER BY r.ref_item_id
     LIMIT p_limit;

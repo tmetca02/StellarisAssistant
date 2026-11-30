@@ -126,9 +126,9 @@ internal sealed partial class PostgresProvider(DatabaseOptions options) : IDatab
     await using var command = openConnection.CreateCommand();
     command.CommandText =
       """
-      SELECT current_setting('server_version'),
-             EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector'),
-             EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')
+      SELECT current_setting('server_version') AS server_version,
+             EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector') AS pgvector_available,
+             EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') AS pgvector_installed
       """;
     await using var reader = await command.ExecuteReaderAsync(cancellationToken);
     await reader.ReadAsync(cancellationToken);
@@ -137,9 +137,9 @@ internal sealed partial class PostgresProvider(DatabaseOptions options) : IDatab
       Provider: Kind,
       Succeeded: true,
       DatabaseExists: databaseExists,
-      ServerVersion: reader.GetString(0),
-      PgvectorAvailable: reader.GetBoolean(1),
-      PgvectorInstalled: databaseExists && reader.GetBoolean(2),
+      ServerVersion: reader.Get<string>("server_version"),
+      PgvectorAvailable: reader.Get<bool>("pgvector_available"),
+      PgvectorInstalled: databaseExists && reader.Get<bool>("pgvector_installed"),
       Error: null);
   }
 
