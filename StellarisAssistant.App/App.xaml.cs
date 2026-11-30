@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using StellarisAssistant.AI;
 using StellarisAssistant.App.Services;
+using StellarisAssistant.App.Tablet;
 using StellarisAssistant.Database.Configuration;
 using StellarisAssistant.Database.Extensions;
 using StellarisAssistant.Services.Extensions;
@@ -73,6 +74,12 @@ public partial class App : Application
         builder.Services.AddHostedService(services => services.GetRequiredService<ReferenceEmbeddingService>());
         builder.Services.AddSingleton<AlertState>();
         builder.Services.AddHostedService(services => services.GetRequiredService<AlertState>());
+
+        // The tablet's LAN server: off unless turned on in Settings, restarted when its settings change.
+        builder.Services.Configure<TabletOptions>(builder.Configuration.GetSection(TabletOptions.SectionName));
+        builder.Services.AddSingleton<TabletPairing>();
+        builder.Services.AddSingleton<TabletServer>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<TabletServer>());
 
         // Fully qualified: inside App, 'MainWindow' means the Application.MainWindow property.
         builder.Services.AddSingleton<global::StellarisAssistant.App.MainWindow>();

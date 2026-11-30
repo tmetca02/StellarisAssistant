@@ -1,0 +1,51 @@
+@page "/"
+@implements IDisposable
+@using StellarisAssistant.UI.Alerts
+@using StellarisAssistant.UI.Board
+@inject ILiveBoard Live
+
+@* The tablet's view: the board the desktop shows, with its alerts. Updates as the desktop's board and
+   alerts change; alerts can be acknowledged, snoozed and reopened from here. *@
+<main class="tablet">
+    @if (Live.Board is { } board)
+    {
+        <SectorBoardView Board="board"
+                         IsBuilding="Live.IsBuilding"
+                         StatusNote="@Live.StatusNote"
+                         AlertsCount="Live.AlertsToReview">
+            <AlertsContent>
+                <AlertsPanel Alerts="Live.Alerts"
+                             IncludeResolved="Live.IncludeResolved"
+                             Error="@Live.AlertsError"
+                             OnAcknowledge="Live.AcknowledgeAsync"
+                             OnSnooze="Live.SnoozeAsync"
+                             OnReopen="Live.ReopenAsync"
+                             OnShowResolved="Live.ShowResolvedAsync" />
+            </AlertsContent>
+        </SectorBoardView>
+    }
+    else
+    {
+        <div class="empty">
+            <h1>@(Live.IsBuilding ? "Building the sector board…" : "No board yet")</h1>
+            <p class="muted">The board the Stellaris Assistant on your PC shows appears here. Pick a game there, or save in Stellaris.</p>
+        </div>
+    }
+
+    @if (Live.Error is { } error)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+</main>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        Live.Changed += OnChanged;
+        await Live.ReloadAlertsAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Live.Changed -= OnChanged;
+}

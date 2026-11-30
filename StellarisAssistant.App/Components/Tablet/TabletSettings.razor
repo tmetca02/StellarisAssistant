@@ -1,0 +1,178 @@
+@using Microsoft.Extensions.Options
+@using QRCoder
+@using StellarisAssistant.App.Tablet
+@using StellarisAssistant.Services.Tablet
+@implements IDisposable
+@inject TabletServer Server
+@inject TabletPairing Pairing
+@inject IOptionsMonitor<TabletOptions> Options
+
+@* Settings › Tablet. Saved as soon as it's changed (not with the page's Save button): the server starts
+   and stops with it. *@
+<section class="card" aria-labelledby="tablet-h">
+    <h2 id="tablet-h">Tablet</h2>
+    <p class="hint">
+        Shows the sector board and its alerts, live, in a tablet's or phone's browser on your home network, and lets
+        you acknowledge alerts there. Off until you turn it on; only devices on the local network that have scanned
+        the pairing code get in.
+    </p>
+
+    <label class="check">
+        <input type="checkbox" checked="@Options.CurrentValue.Enabled" disabled="@_busy" @onchange="ToggleAsync" />
+        Serve the board on the local network
+    </label>
+
+    <label for="tablet-port">Port</label>
+    <div class="row narrow">
+        <input id="tablet-port" type="number" min="1024" max="65535" @bind="_port" />
+        <button type="button" class="btn" disabled="@(_busy || _port == Options.CurrentValue.Port)" @onclick="SavePortAsync">Use this port</button>
+    </div>
+
+    @switch (Server.State)
+    {
+        case TabletServerState.Running:
+            var addresses = TabletServer.LanAddresses();
+            <p class="ok small" role="status">Running on port @Server.Port.</p>
+            @if (addresses.Count == 0)
+            {
+                <p class="bad small">Couldn't find this PC's address on the home network. Check that it's connected, then turn this off and on.</p>
+            }
+            else if (PairingLink(addresses) is { } link)
+            {
+                @if (addresses.Count > 1)
+                {
+                    <label for="tablet-address">This PC's address on the network the tablet uses</label>
+                    <select id="tablet-address" @bind="_address">
+                        @foreach (var address in addresses)
+                        {
+                            <option value="@address">@address</option>
+                        }
+                    </select>
+                }
+                <div class="pairing">
+                    <img src="@QrImage(link)" width="220" height="220" alt="Pairing code: a QR code for the link below" />
+                    <div>
+                        <p>Scan this with the tablet's camera, or open this link in its browser:</p>
+                        <code class="link">@link</code>
+                        <p class="hint">The link is the key: anyone on your network who has it can see the board. A new code unpairs every tablet.</p>
+                        <div class="row actions">
+                            @if (_confirmRenew)
+                            {
+                                <button type="button" class="btn danger" disabled="@_busy" @onclick="RenewAsync">Unpair every tablet</button>
+                                <button type="button" class="btn" @onclick="() => _confirmRenew = false">Keep them</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn" disabled="@_busy" @onclick="() => _confirmRenew = true">New pairing code</button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+            break;
+        case TabletServerState.Failed:
+            <p class="bad small" role="alert">Couldn't start: @Server.Error</p>
+            break;
+        default:
+            <p class="muted small" role="status">@(Options.CurrentValue.Enabled ? "Starting…" : "Off.")</p>
+            break;
+    }
+
+    @if (_error is { } error)
+    {
+        <p class="bad small" role="alert">@error</p>
+    }
+
+    <p class="hint">
+        The first time it starts, Windows may ask whether to let the app through the firewall: allow it on private
+        networks. The connection isn't encrypted, so keep this off on public networks.
+    </p>
+</section>
+
+@code {
+    private int _port = TabletOptions.DefaultPort;
+    private string? _address;
+    private bool _busy;
+    private bool _confirmRenew;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        _port = Options.CurrentValue.Port;
+        Server.Changed += OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>The pairing link for the chosen address (the first one until another is picked).</summary>
+    private string? PairingLink(IReadOnlyList<string> addresses)
+    {
+        var address = _address is { } chosen && addresses.Contains(chosen) ? chosen : addresses[0];
+        try
+        {
+            return TabletAccess.PairingUrl(address, Server.Port, Pairing.Token);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Couldn't read the pairing code from Windows Credential Manager: {ex.Message}";
+            return null;
+        }
+    }
+
+    private static string QrImage(string link)
+    {
+        using var generator = new QRCodeGenerator();
+        using var data = generator.CreateQrCode(link, QRCodeGenerator.ECCLevel.M);
+        return "data:image/png;base64," + Convert.ToBase64String(new PngByteQRCode(data).GetGraphic(8));
+    }
+
+    private Task ToggleAsync(ChangeEventArgs e) => SaveAsync(e.Value is true, Options.CurrentValue.Port);
+
+    private Task SavePortAsync() => SaveAsync(Options.CurrentValue.Enabled, Math.Clamp(_port, 1024, 65535));
+
+    /// <summary>Writes the Tablet section; the settings reload restarts the server to match.</summary>
+    private async Task SaveAsync(bool enabled, int port)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await UserSettingsFile.UpdateAsync(root =>
+            {
+                var section = UserSettingsFile.Section(root, TabletOptions.SectionName);
+                section["Enabled"] = enabled;
+                section["Port"] = port;
+            }, CancellationToken.None);
+            _port = port;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Couldn't save the tablet settings: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RenewAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Server.RenewPairingAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Couldn't make a new pairing code: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+            _confirmRenew = false;
+        }
+    }
+
+    public void Dispose() => Server.Changed -= OnChanged;
+}

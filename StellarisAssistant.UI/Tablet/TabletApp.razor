@@ -1,0 +1,28 @@
+@using Microsoft.AspNetCore.Components.Web
+@* The tablet's whole document, served by the desktop app's LAN server. The host serves css/app.css (the
+   desktop's global styles) and this library's scoped styles. Only this library's pages are routable, so
+   none of the desktop's pages (settings, library) reach the network. *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0A0F1C" />
+    <title>Stellaris Assistant</title>
+    <base href="/" />
+    <link href="css/app.css" rel="stylesheet" />
+    <link href="_content/StellarisAssistant.UI/StellarisAssistant.UI.bundle.scp.css" rel="stylesheet" />
+    <HeadOutlet />
+</head>
+<body>
+    <TabletPage @rendermode="RenderMode.InteractiveServer" />
+
+    <div id="blazor-error-ui">
+        Lost the connection to the PC.
+        <a href="" class="reload">Reload</a>
+        <a class="dismiss">Dismiss</a>
+    </div>
+
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>

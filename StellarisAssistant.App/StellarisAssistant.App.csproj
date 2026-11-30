@@ -7,12 +7,36 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>StellarisAssistant.App</RootNamespace>
+    <!-- The tablet server (Kestrel + Blazor Server) needs _framework/blazor.web.js. This brings the package
+         that holds it (Microsoft.AspNetCore.App.Internal.Assets); the package only adds it to the static
+         assets of Exe projects, not WinExe ones like this, so it's copied below instead. -->
+    <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
   </PropertyGroup>
+
+  <!-- Items and targets are evaluated after every property, the package's (imported later) included. Its
+       folder comes from the package when it says, otherwise from the NuGet cache. -->
+  <ItemGroup>
+    <_TabletScriptFolder Include="$([MSBuild]::EnsureTrailingSlash('$(BlazorFrameworkStaticWebAssetRoot)'))" Condition="'$(BlazorFrameworkStaticWebAssetRoot)' != ''" />
+    <_TabletScriptFolder Include="$(NuGetPackageRoot)microsoft.aspnetcore.app.internal.assets\$(BundledAspNetCoreAppPackageVersion)\_framework\" Condition="'$(BlazorFrameworkStaticWebAssetRoot)' == ''" />
+    <_TabletScript Include="@(_TabletScriptFolder->'%(Identity)blazor.web.js')" />
+    <!-- Served by the tablet server from tablet-assets\_framework next to the app. -->
+    <None Include="@(_TabletScript)" Link="tablet-assets\_framework\blazor.web.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="WarnIfTabletScriptMissing" BeforeTargets="Build">
+    <Warning Condition="!Exists('@(_TabletScript)')" Text="blazor.web.js wasn't found ('@(_TabletScript)'): the tablet page will show but won't respond. Restore the solution again." />
+  </Target>
+
+  <ItemGroup>
+    <!-- Kestrel and Blazor Server for the tablet. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="10.0.130" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <PackageReference Include="Markdig" Version="1.6.0" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
 
   <ItemGroup>

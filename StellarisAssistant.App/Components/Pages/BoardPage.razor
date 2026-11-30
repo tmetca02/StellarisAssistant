@@ -93,21 +93,7 @@
 @code {
     private string SaveFolder => SaveWatcherService.ResolveFolder(Options.CurrentValue);
 
-    private string? StatusNote
-    {
-        get
-        {
-            var months = Math.Max(1, Options.CurrentValue.RebuildEveryMonths);
-            if (BoardState.Board is { IsHistorical: true })
-            {
-                return BoardState.LatestSaveDate is { } latest ? $"latest save {latest}" : null;
-            }
-
-            return BoardState.IsBehind
-                ? $"latest save {BoardState.LatestSaveDate} · rebuilds every {months} months"
-                : $"rebuilds every {months} months";
-        }
-    }
+    private string? StatusNote => BoardStatus.Note(BoardState, Options.CurrentValue);
 
     private bool _dragging;
     private double _dragStartX;

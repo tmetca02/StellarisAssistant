@@ -18,14 +18,22 @@
                 }
             </p>
         </div>
+        @* Only the host's own handlers make buttons: the tablet passes none, so its board is read-only. *@
         <div class="actions">
-            @if (Board.IsHistorical)
+            @if (Board.IsHistorical && OnLive.HasDelegate)
             {
                 <button type="button" class="btn" @onclick="OnLive">Back to latest</button>
             }
-            <button type="button" class="btn primary" @onclick="OnRebuild" disabled="@IsBuilding">
-                @(IsBuilding ? "Rebuilding…" : "Rebuild now")
-            </button>
+            @if (OnRebuild.HasDelegate)
+            {
+                <button type="button" class="btn primary" @onclick="OnRebuild" disabled="@IsBuilding">
+                    @(IsBuilding ? "Rebuilding…" : "Rebuild now")
+                </button>
+            }
+            else if (IsBuilding)
+            {
+                <span class="muted small" role="status">Rebuilding…</span>
+            }
         </div>
     </header>
 
@@ -351,7 +359,7 @@
     </div>
     }
 
-    @if (Board.Timeline.Count > 1)
+    @if (Board.Timeline.Count > 1 && OnPickDate.HasDelegate)
     {
         <nav class="timeline" aria-label="Timeline">
             <span class="muted small">Timeline</span>
