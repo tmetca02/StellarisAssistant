@@ -297,6 +297,61 @@ public class DesignRulesTests
   }
 
   [Fact]
+  public void Exports_a_design_as_an_entry_of_the_games_custom_empire_list()
+  {
+    var design = Design(["ethic_fanatic_materialist", "ethic_egalitarian"], "auth_democratic", ["civic_technocracy", "civic_meritocracy"], "origin_default",
+      traits: ["trait_intelligent", "trait_pc_arctic_preference"]) with { Species = new SpeciesDesign("Kel \"Va\"", "BIOLOGICAL", ["trait_intelligent", "trait_pc_arctic_preference"]) };
+
+    var entry = EmpireDesignFile.Render("Kel Union", design, Rules);
+    var lines = entry.Split("\r\n");
+
+    Assert.StartsWith("\"Kel Union\"=\r\n{\r\n\tkey=\"Kel Union\"", entry);
+    Assert.DoesNotContain("\n", entry.Replace("\r\n", ""));                // CRLF only, as the game writes
+    Assert.Equal(entry.Count(c => c == '{'), entry.Count(c => c == '}'));
+    Assert.Contains("\t\tclass=\"HUM\"", lines);
+    Assert.Contains("\t\t\tkey=\"Kel Va\"", lines);                       // quotes can't break the file
+    Assert.Equal(["\t\ttrait=\"trait_organic\"", "\t\ttrait=\"trait_intelligent\""], lines.Where(l => l.StartsWith("\t\ttrait=")));
+    Assert.Contains("\tplanet_class=\"pc_arctic\"", lines);               // the preference is the homeworld's climate
+    Assert.Equal(["\tethic=\"ethic_fanatic_materialist\"", "\tethic=\"ethic_egalitarian\""], lines.Where(l => l.StartsWith("\tethic=")));
+    Assert.Contains("\t\t\"civic_meritocracy\"", lines);
+    Assert.Contains("\tauthority=\"auth_democratic\"", lines);
+    Assert.Contains("\torigin=\"origin_default\"", lines);
+    Assert.Equal(["Kel Union"], EmpireDesignFile.Names(entry));
+  }
+
+  [Fact]
+  public void A_machine_exports_its_class_and_the_climate_its_preference_is_bound_to()
+  {
+    var entry = EmpireDesignFile.Render("Bots", Design(["ethic_gestalt_consciousness"], origin: "origin_default", archetype: "MACHINE", traits: ["trait_cold_planet_preference"]), Rules);
+
+    Assert.Contains("\t\tclass=\"MACHINE\"\r\n", entry);
+    Assert.Contains("\t\ttrait=\"trait_machine_unit\"\r\n", entry);
+    Assert.DoesNotContain("trait_cold_planet_preference", entry);
+    Assert.Contains("\tplanet_class=\"pc_tundra\"\r\n", entry);
+    Assert.Equal("trait_machine_habitat_planet_preference", Rules.ForcedPreference(Design(origin: "origin_void_dwellers", archetype: "MACHINE"), secondary: false));
+    Assert.Contains("\tplanet_class=\"pc_habitat\"\r\n", EmpireDesignFile.Render("Void", Design(origin: "origin_void_dwellers", archetype: "MACHINE"), Rules));
+  }
+
+  [Fact]
+  public void Merging_adds_a_new_name_and_replaces_the_same_name_leaving_the_rest_untouched()
+  {
+    var other = "\"Other {odd} name\"=\r\n{\r\n\tkey=\"Other {odd} name\"\r\n\tspecies=\r\n\t{\r\n\t\tclass=\"HUM\"\r\n\t}\r\n}\r\n";
+    var first = EmpireDesignFile.Render("Kel Union", Design(origin: "origin_default"), Rules);
+
+    var (added, replaced) = EmpireDesignFile.Merge(other, "Kel Union", first);
+    Assert.False(replaced);
+    Assert.Equal(other + first, added);
+    Assert.Equal(["Other {odd} name", "Kel Union"], EmpireDesignFile.Names(added));
+
+    var second = EmpireDesignFile.Render("Kel Union", Design(["ethic_xenophile"], origin: "origin_default"), Rules);
+    var (again, replacedAgain) = EmpireDesignFile.Merge(added + other.Replace("Other", "Third"), "Kel Union", second);
+    Assert.True(replacedAgain);
+    Assert.Equal(other + second + other.Replace("Other", "Third"), again);
+
+    Assert.Equal(first, EmpireDesignFile.Merge(null, "Kel Union", first).Text);
+  }
+
+  [Fact]
   public void A_machine_picks_a_wet_dry_or_cold_world_preference()
   {
     var bot = Design(archetype: "MACHINE");

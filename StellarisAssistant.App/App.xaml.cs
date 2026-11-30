@@ -55,6 +55,7 @@ public partial class App : Application
 
         // Settings screen.
         builder.Services.AddSingleton<FolderPicker>();
+        builder.Services.AddSingleton<EmpireDesignExport>();
         builder.Services.AddScoped<SettingsService>();
 
         // Background services. The watcher waits for the first database initialization.
