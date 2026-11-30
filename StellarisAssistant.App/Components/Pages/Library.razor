@@ -9,7 +9,6 @@
 @inject IReferenceService References
 @inject IGameService Games
 @inject BoardState BoardState
-@inject StellarisAssistant.App.Services.EmpireDesignExport Export
 
 <h1>Empire Library</h1>
 <p class="muted intro">
@@ -243,38 +242,6 @@
                 }
             </div>
 
-            @{
-                var exportErrors = issues.Count(i => i.Level == DesignIssueLevel.Error);
-            }
-            <section class="export-panel" aria-labelledby="export-h">
-                <h3 id="export-h">Play it in Stellaris</h3>
-                <p class="hint">
-                    Adds the design, as shown here, to the game's custom empires, named “@draft.Name.Trim()”. Species class, traits,
-                    homeworld climate, ethics, authority, civics and origin come from the plan; portrait, flag, city style and ruler get
-                    the game's defaults, to change in its empire designer. Stellaris reads the list when it starts: restart it if it's open.
-                </p>
-                @if (exportErrors > 0)
-                {
-                    <p class="bad small">The design check has @exportErrors error@(exportErrors == 1 ? "" : "s"): fix @(exportErrors == 1 ? "it" : "them") first, or the game may refuse the empire.</p>
-                }
-                <div class="row">
-                    @if (_exportConfirm)
-                    {
-                        <span class="small">An empire named “@draft.Name.Trim()” is already in the game's list.</span>
-                        <button type="button" class="btn danger" disabled="@_busy" @onclick="() => ExportAsync(replace: true)">Replace it</button>
-                        <button type="button" class="btn" @onclick="() => _exportConfirm = false">Keep it</button>
-                    }
-                    else
-                    {
-                        <button type="button" class="btn" disabled="@(_busy || exportErrors > 0 || draft.Name.Trim().Length == 0)" @onclick="() => ExportAsync(replace: false)">Export to Stellaris</button>
-                    }
-                </div>
-                @if (_exported is { } exported)
-                {
-                    <p class="ok small" role="status">@exported</p>
-                }
-            </section>
-
             @if (_versions.Count > 1)
             {
                 <h3>Versions</h3>
@@ -313,8 +280,6 @@
     private RenderFragment ArchivedToggle => @<label class="check"><input type="checkbox" checked="@_showArchived" @onchange="ToggleArchivedAsync" /> Show archived</label>;
     private bool _busy;
     private bool _confirmDelete;
-    private bool _exportConfirm;
-    private string? _exported;
     private string? _error;
     private string? _saved;
     private string? _notice;
@@ -376,8 +341,6 @@
         _draft = PlanDraft.From(plan, _versions.FirstOrDefault()?.Version ?? plan.Version);
         _saved = null;
         _confirmDelete = false;
-        _exportConfirm = false;
-        _exported = null;
         _runGameId = 0;
     });
 
@@ -391,19 +354,6 @@
         await OpenAsync(planId);
         _saved = saved;
         await RebuildIfShownAsync(_draft?.GameId);
-    });
-
-    /// <summary>Writes the design into the game's custom empire list; a name already there is replaced only once confirmed.</summary>
-    private Task ExportAsync(bool replace) => RunAsync(async () =>
-    {
-        var draft = _draft!;
-        var name = draft.Name.Trim();
-        var result = await Export.ExportAsync(name, EmpireDesignFile.Render(name, draft.ToDesign(), _rules), replace);
-        _exportConfirm = result.NameTaken;
-        _exported = result.NameTaken
-            ? null
-            : $"{(result.Replaced ? "Replaced" : "Added")} “{EmpireDesignFile.Clean(name)}” in {System.IO.Path.GetFileName(result.Path)}. " +
-              "In Stellaris, start a new game and pick it from the custom empires (the old file is kept as .assistant-backup).";
     });
 
     private Task StartRunAsync() => RunAsync(async () =>
