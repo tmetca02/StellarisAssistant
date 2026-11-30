@@ -12,6 +12,7 @@ public static class ServiceCollectionExtensions
     services.AddSingleton<ChatClientFactory>();
     services.AddSingleton<AiConnectionTester>();
     services.AddSingleton<ReferenceEmbedder>();
+    services.AddSingleton<AiCompletion>();
     return services;
   }
 }

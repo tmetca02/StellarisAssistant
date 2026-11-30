@@ -9,6 +9,8 @@
 @media (max-width: 900px) { .library { grid-template-columns: minmax(0, 1fr); } }
 
 .list { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; }
+.group-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 12px 0 4px; }
+.group-head .group { margin: 0; }
 .group { margin: 12px 0 0; font-size: 13px; color: #9AA6BF; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .plans { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .plan-item {
@@ -116,3 +118,4 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .perk-info { margin: 4px 0 0 30px; }
 .perk-info summary { cursor: pointer; font-size: 12px; color: #9AA6BF; }
 .perk-info summary:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 1px; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }

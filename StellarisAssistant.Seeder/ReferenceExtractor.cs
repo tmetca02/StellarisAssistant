@@ -130,10 +130,11 @@ internal sealed class ReferenceExtractor(DefinitionReader definitions, Localisat
   }
 
   /// <summary>
-  /// World preferences: trait_pc_X_preference is the preference for the planet class pc_X. The species
-  /// designer offers the ones whose class starts empires (initial = yes, not starting_planet = no) and
-  /// that aren't hidden (species_potential_add = { always = no }). The rest come from origins
-  /// (habitability_preference = pc_x) or events.
+  /// World preferences: trait_pc_X_preference is the preference for the planet class pc_X; machine ones
+  /// (Wet, Dry, Cold Planet Preference) list theirs in bound_to_planet_classes. The species designer offers
+  /// the ones with a class that starts empires (initial = yes, not starting_planet = no) and that aren't
+  /// hidden (species_potential_add = { always = no }). A machine's preference follows its homeworld class,
+  /// so its initial = no doesn't count. The rest come from origins (habitability_preference = pc_x) or events.
   /// </summary>
   private static void MarkPreference(ReferenceItem trait, ClausewitzNode node, IReadOnlyDictionary<string, ClausewitzNode> planetClasses)
   {
@@ -144,17 +145,24 @@ internal sealed class ReferenceExtractor(DefinitionReader definitions, Localisat
 
     trait.Details["preference"] = true;
     var match = System.Text.RegularExpressions.Regex.Match(trait.Key, "^trait_pc_(.+)_preference$");
+    // Hidden: never offered (always = no), or a trait the game swaps in by itself (hidden = yes: the
+    // Mutagenic Habitability climates, which are bound to planet classes like the machine ones).
+    var hidden = node.Get("species_potential_add")?.Children is [{ Key: "always", Value: "no" }] || node.Str("hidden") == "yes";
+    bool Starts(string planetClass) =>
+      planetClasses.TryGetValue(planetClass, out var pc) && pc.Str("initial") == "yes" && pc.Str("starting_planet") != "no";
+
     var pickable = false;
     if (match.Success)
     {
       var planetClass = "pc_" + match.Groups[1].Value;
       trait.Details["planet_class"] = planetClass;
-      var hidden = node.Get("species_potential_add")?.Children is [{ Key: "always", Value: "no" }];
-      pickable = !hidden
-        && node.Str("initial") != "no"
-        && planetClasses.TryGetValue(planetClass, out var pc)
-        && pc.Str("initial") == "yes"
-        && pc.Str("starting_planet") != "no";
+      trait.Details["planet_classes"] = new JsonArray(planetClass);
+      pickable = !hidden && node.Str("initial") != "no" && Starts(planetClass);
+    }
+    else if (node.Get("bound_to_planet_classes")?.Values() is { Count: > 0 } bound)
+    {
+      trait.Details["planet_classes"] = new JsonArray(bound.Select(b => (JsonNode)b).ToArray());
+      pickable = !hidden && bound.Any(Starts);
     }
 
     trait.Details["pickable_preference"] = pickable;
@@ -329,8 +337,12 @@ internal sealed class ReferenceExtractor(DefinitionReader definitions, Localisat
   }
 
   // Modifiers the game shows as percentages: multipliers, and speeds, reductions and chances
-  // (research speed 0.1 is +10%). Anything ending _add is a flat amount.
+  // (research speed 0.1 is +10%). Anything ending _add is a flat amount, except habitability.
   private static readonly string[] PercentKeys = ["_mult", "_percent", "_speed", "_reduction", "_chance"];
+
+  // Habitability is always a percentage, _add included: pc_ocean_habitability 0.8 is +80%,
+  // pop_environment_tolerance 0.1 is +10%, habitability_floor_add 0.5 is +50%.
+  private static readonly string[] HabitabilityKeys = ["habitability", "environment_tolerance"];
 
   private IEnumerable<string> Modifiers(ClausewitzNode block, bool conditional)
   {
@@ -342,7 +354,8 @@ internal sealed class ReferenceExtractor(DefinitionReader definitions, Localisat
         continue; // potential = { }, description = key, mult = ... are not modifiers
       }
 
-      var percent = !entry.Key.EndsWith("_add", StringComparison.Ordinal) && PercentKeys.Any(k => entry.Key.Contains(k, StringComparison.Ordinal));
+      var percent = HabitabilityKeys.Any(k => entry.Key.Contains(k, StringComparison.Ordinal))
+        || (!entry.Key.EndsWith("_add", StringComparison.Ordinal) && PercentKeys.Any(k => entry.Key.Contains(k, StringComparison.Ordinal)));
       var value = percent
         ? (amount * 100).ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture) + "%"
         : amount.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture);

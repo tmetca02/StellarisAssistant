@@ -72,6 +72,46 @@ public sealed class ReferenceExtractorTests : IDisposable
   }
 
   [Fact]
+  public void Shows_habitability_as_a_percentage()
+  {
+    Write("common/traits/05_preferences.txt", """
+      trait_pc_ocean_preference = { modifier = { pc_ocean_habitability = 0.8 pc_arid_habitability = -0.2 habitability_floor_add = 0.5 pop_environment_tolerance = 0.1 planet_housing_add = 2 } }
+      """);
+
+    var effects = Extract().Single(i => i.Key == "trait_pc_ocean_preference").Details["effects"]!.AsArray().Select(e => (string)e!).ToList();
+
+    Assert.Contains(effects, e => e.EndsWith(": +80%"));
+    Assert.Contains(effects, e => e.EndsWith(": -20%"));
+    Assert.Contains(effects, e => e.EndsWith(": +50%"));
+    Assert.Contains(effects, e => e.EndsWith(": +10%"));
+    Assert.Contains(effects, e => e.EndsWith(": +2")); // other _add modifiers stay flat
+  }
+
+  [Fact]
+  public void Machine_world_preferences_are_pickable_when_a_bound_planet_class_starts_empires()
+  {
+    Write("common/planet_classes/00_planet_classes.txt", """
+      pc_ocean = { initial = yes }
+      pc_volcanic = { initial = yes starting_planet = no }
+      """);
+    Write("common/traits/06_machine_preferences.txt", """
+      trait_wet_planet_preference = { allowed_archetypes = { MACHINE ROBOT } bound_to_planet_classes = { pc_ocean } initial = no }
+      trait_volcanic_planet_preference = { allowed_archetypes = { MACHINE ROBOT } bound_to_planet_classes = { pc_volcanic } initial = no }
+      trait_auto_wet_preference = { allowed_archetypes = { BIOLOGICAL } bound_to_planet_classes = { pc_ocean } initial = no hidden = yes }
+      """);
+
+    var items = Extract();
+    var wet = items.Single(i => i.Key == "trait_wet_planet_preference");
+
+    Assert.True((bool)wet.Details["preference"]!);
+    Assert.True((bool)wet.Details["pickable_preference"]!);
+    Assert.Equal("pc_ocean", (string?)wet.Details["planet_classes"]![0]);
+    Assert.False((bool)items.Single(i => i.Key == "trait_volcanic_planet_preference").Details["pickable_preference"]!);
+    Assert.False((bool)items.Single(i => i.Key == "trait_auto_wet_preference").Details["pickable_preference"]!); // the game swaps it in
+
+  }
+
+  [Fact]
   public void Keeps_no_definition_for_technologies()
   {
     var tech = Extract().Single(i => i.Kind == RefKind.Technology);

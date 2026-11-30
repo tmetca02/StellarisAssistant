@@ -1,0 +1,104 @@
+﻿@using StellarisAssistant.Core
+@using StellarisAssistant.Rules.Design
+@* A plan's seven tradition tree slots and eight ascension perk slots. Each slot only offers what fits
+   there: trees and perks the design allows, perks only from the slot where enough perks come before. *@
+
+@{
+    var treeKeys = Draft.Trees.Select(x => x.Tree).ToList();
+    var perkKeys = Draft.Perks.Select(x => x.Perk).ToList();
+}
+<h3>Tradition trees, in order</h3>
+<p class="hint">A game finishes @PlanStrategy.TreeSlots trees. Picking a tree fills in its traditions in game order; reorder them to plan which to take first.</p>
+@for (var i = 0; i < Draft.Trees.Count; i++)
+{
+    var index = i;
+    var tree = Draft.Trees[index];
+    <div class="tree">
+        <div class="row">
+            <span class="order">@(index + 1).</span>
+            <select class="grow" aria-label="@($"Tradition tree {index + 1}")" value="@tree.Tree" @onchange="e => SetTreeAsync(tree, e.Value?.ToString())">
+                <option value="">Choose a tree…</option>
+                @foreach (var item in Rules.TreeOptions(Design, treeKeys, perkKeys, index))
+                {
+                    <option value="@item.Key">@Ref.Label(item.Key)@(item.IsBlocked ? $" — doesn't fit: {string.Join("; ", item.Reasons)}" : "")</option>
+                }
+            </select>
+            <button type="button" class="icon-btn" aria-label="@($"Move tree {index + 1} up")" disabled="@(index == 0)" @onclick="() => MoveAsync(Draft.Trees, index, -1)">↑</button>
+            <button type="button" class="icon-btn" aria-label="@($"Move tree {index + 1} down")" disabled="@(index == Draft.Trees.Count - 1)" @onclick="() => MoveAsync(Draft.Trees, index, 1)">↓</button>
+        </div>
+        @if (tree.Tree.Length > 0)
+        {
+            <ItemInfoView Title="@Ref.Label(tree.Tree)" Info="Ref.InfoOf(tree.Tree)" />
+            <KeyList Label="Traditions, in order" Items="tree.Picks" Options="@(Ref.TreePicks.GetValueOrDefault(tree.Tree) ?? [])"
+                     Id="@($"picks-{index}")" AddAllLabel="Add the rest in game order" Describe="Ref.InfoOf" OnChanged="OnChanged" />
+            <input class="note-input" aria-label="@($"Note for {Ref.Label(tree.Tree)}")" placeholder="Note (optional)" @bind="tree.Note" @bind:event="oninput" />
+        }
+    </div>
+}
+
+<h3>Ascension perks, in order</h3>
+<p class="hint">An empire can take @PlanStrategy.PerkSlots ascension perks. Each slot only offers perks that fit there: a perk that needs three perks first starts at slot 4, and an ascension tree needs its path perk in the plan.</p>
+@for (var i = 0; i < Draft.Perks.Count; i++)
+{
+    var index = i;
+    var perk = Draft.Perks[index];
+    <div class="perk-slot">
+        <div class="row perk">
+            <span class="order">@(index + 1).</span>
+            <select class="grow" aria-label="@($"Ascension perk {index + 1}")" value="@perk.Perk" @onchange="e => SetPerkAsync(perk, e.Value?.ToString())">
+                <option value="">Choose a perk…</option>
+                @foreach (var item in Rules.PerkOptions(Design, treeKeys, perkKeys, index))
+                {
+                    <option value="@item.Key">@Ref.Label(item.Key)@(item.IsBlocked ? $" — doesn't fit here: {string.Join("; ", item.Reasons)}" : "")</option>
+                }
+            </select>
+            <input class="note-input" aria-label="@($"Note for perk {index + 1}")" placeholder="Note (optional)" @bind="perk.Note" @bind:event="oninput" />
+            <button type="button" class="icon-btn" aria-label="@($"Move perk {index + 1} up")" disabled="@(index == 0)" @onclick="() => MoveAsync(Draft.Perks, index, -1)">↑</button>
+            <button type="button" class="icon-btn" aria-label="@($"Move perk {index + 1} down")" disabled="@(index == Draft.Perks.Count - 1)" @onclick="() => MoveAsync(Draft.Perks, index, 1)">↓</button>
+        </div>
+        @if (perk.Perk.Length > 0)
+        {
+            <details class="perk-info">
+                <summary>What it does</summary>
+                <ItemInfoView Title="@Ref.Label(perk.Perk)" Info="Ref.InfoOf(perk.Perk)" />
+            </details>
+        }
+    </div>
+}
+
+
+@code {
+    [Parameter, EditorRequired] public PlanDraft Draft { get; set; } = default!;
+    [Parameter, EditorRequired] public EmpireDesign Design { get; set; } = default!;
+    [Parameter, EditorRequired] public DesignRules Rules { get; set; } = default!;
+    [Parameter, EditorRequired] public ReferenceLists Ref { get; set; } = default!;
+
+    /// <summary>Raised after a slot changes, so the page re-runs the rules.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    /// <summary>A slot's tree changed: its traditions start in game order.</summary>
+    private Task SetTreeAsync(TreeDraft tree, string? key)
+    {
+        tree.Tree = key ?? string.Empty;
+        tree.Picks.Clear();
+        tree.Picks.AddRange((Ref.TreePicks.GetValueOrDefault(tree.Tree) ?? []).Select(o => o.Key));
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task SetPerkAsync(PerkDraft perk, string? key)
+    {
+        perk.Perk = key ?? string.Empty;
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task MoveAsync<T>(List<T> list, int index, int by)
+    {
+        var to = index + by;
+        if (to >= 0 && to < list.Count)
+        {
+            (list[index], list[to]) = (list[to], list[index]);
+        }
+
+        return OnChanged.InvokeAsync();
+    }
+}

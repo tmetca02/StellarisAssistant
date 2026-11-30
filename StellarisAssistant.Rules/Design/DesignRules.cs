@@ -1,4 +1,5 @@
-﻿using StellarisAssistant.Core;
+﻿using System.Text.Json.Nodes;
+using StellarisAssistant.Core;
 
 namespace StellarisAssistant.Rules.Design;
 
@@ -119,22 +120,279 @@ public sealed class DesignRules(DesignCatalog catalog)
           reasons.AddRange(Conflicts(design, design with { Ethics = [.. design.Ethics, e.Key] }));
         }
 
+        if (reasons.Count == 0 && OriginMisfit(design, design with { Ethics = [.. design.Ethics, e.Key] }) is { } misfit)
+        {
+          reasons.Add(misfit);
+        }
+
         return new DesignOption(e.Key, e.Name, e.Cost, reasons.Count > 0, reasons, []);
       })
       .ToList();
   }
 
+  /// <summary>Authorities, blocked when they break a choice made, or leave the origin's requirements unmeetable.</summary>
   public IReadOnlyList<DesignOption> AuthorityOptions(EmpireDesign design) =>
     WithConflicts(Governments(catalog.Authorities.Values, g => Facts(design, authority: g.Key), design.Authority),
-      key => design with { Authority = key }, design, design.Authority);
+      key => design with { Authority = key }, design, design.Authority)
+      .Select(o => o.IsBlocked || o.Key == design.Authority || OriginMisfit(design, design with { Authority = o.Key }) is not { } misfit
+        ? o
+        : o with { IsBlocked = true, Reasons = [misfit] })
+      .ToList();
 
   /// <summary>
   /// Origins, judged as for an empire that has none yet: an origin whose potential asks for an origin
-  /// (the story variants of Under One Rule, given by events) is never offered at creation.
+  /// (the story variants of Under One Rule, given by events) is never offered at creation. The origin is
+  /// picked before ethics and authority, so one that asks for ethics or an authority not picked yet is
+  /// offered when some ethics and authority still open would meet it (Lost Makers before Gestalt
+  /// Consciousness and Machine Intelligence); picking it then narrows those choices.
   /// </summary>
-  public IReadOnlyList<DesignOption> OriginOptions(EmpireDesign design) =>
-    WithConflicts(Governments(catalog.Origins.Values, _ => Facts(design) with { Origin = null }, design.Origin),
-      key => design with { Origin = key }, design, design.Origin);
+  public IReadOnlyList<DesignOption> OriginOptions(EmpireDesign design)
+  {
+    var open = Open(design);
+    var options = Governments(catalog.Origins.Values, _ => Facts(design) with { Origin = null }, design.Origin);
+    if (open)
+    {
+      // Origins the open choices could still satisfy: hidden or blocked only for want of ethics or an authority.
+      var listed = options.Select(o => o.Key).ToHashSet(StringComparer.Ordinal);
+      options = options
+        .Select(o => o.IsBlocked && o.Key != design.Origin && FitsOpenChoices(design, o.Key) ? o with { IsBlocked = false, Reasons = [] } : o)
+        .Concat(catalog.Origins.Values
+          .Where(g => g.IsPlayable && !listed.Contains(g.Key) && FitsOpenChoices(design, g.Key))
+          .Select(g => new DesignOption(g.Key, g.Name, g.Cost, false, [], [])))
+        .OrderBy(o => o.Name, StringComparer.CurrentCultureIgnoreCase)
+        .ToList();
+    }
+
+    return WithConflicts(options, key => design with { Origin = key }, design, design.Origin);
+  }
+
+  // ---------------------------------------------------------------- Fitting the origin
+
+  /// <summary>Whether the ethics or the authority are still to be picked.</summary>
+  private bool Open(EmpireDesign design) => design.Authority is null || EthicsSpent(design) < DesignCatalog.EthicsPoints;
+
+  private IReadOnlyList<IReadOnlySet<string>>? _ethicSets;
+
+  /// <summary>Every full set of ethics the designer allows: 3 points, one per axis (Gestalt Consciousness alone).</summary>
+  private IReadOnlyList<IReadOnlySet<string>> EthicSets => _ethicSets ??= BuildEthicSets();
+
+  private List<IReadOnlySet<string>> BuildEthicSets()
+  {
+    var ethics = catalog.Ethics.Values.Where(e => e.IsPickable).OrderBy(e => e.Key, StringComparer.Ordinal).ToList();
+    var sets = new List<IReadOnlySet<string>>();
+    void Add(int from, List<EthicDef> chosen, int points)
+    {
+      if (points == DesignCatalog.EthicsPoints)
+      {
+        sets.Add(chosen.Select(c => c.Key).ToHashSet(StringComparer.Ordinal));
+        return;
+      }
+
+      for (var i = from; i < ethics.Count; i++)
+      {
+        var e = ethics[i];
+        if (points + e.Cost <= DesignCatalog.EthicsPoints && chosen.All(c => c.Category != e.Category))
+        {
+          chosen.Add(e);
+          Add(i + 1, chosen, points + e.Cost);
+          chosen.RemoveAt(chosen.Count - 1);
+        }
+      }
+    }
+
+    Add(0, [], 0);
+    return sets;
+  }
+
+  /// <summary>
+  /// The ethics-and-authority pairs that could finish the design, keeping what's picked, with the facts each
+  /// gives (origin left out, as origins are judged). The same for every origin, so worked out once per design.
+  /// </summary>
+  private readonly Dictionary<string, List<(IReadOnlySet<string> Ethics, string Authority, DesignFacts Facts)>> _finishes = new(StringComparer.Ordinal);
+
+  private readonly Dictionary<string, bool> _fits = new(StringComparer.Ordinal);
+
+  private static string OpenKey(EmpireDesign design) => string.Join("|",
+    design.Species.Archetype,
+    string.Join(",", design.Species.Traits.Order(StringComparer.Ordinal)),
+    string.Join(",", design.Civics.Order(StringComparer.Ordinal)),
+    string.Join(",", design.Ethics.Order(StringComparer.Ordinal)),
+    design.Authority ?? "");
+
+  private List<(IReadOnlySet<string> Ethics, string Authority, DesignFacts Facts)> Finishes(EmpireDesign design)
+  {
+    var key = OpenKey(design);
+    if (_finishes.TryGetValue(key, out var cached))
+    {
+      return cached;
+    }
+
+    var authorities = design.Authority is { } picked
+      ? catalog.Authorities.Values.Where(a => a.Key == picked)
+      : catalog.Authorities.Values.Where(a => a.IsPlayable);
+    var ethicSets = EthicSets.Where(s => design.Ethics.All(s.Contains)).ToList();
+    var finishes = new List<(IReadOnlySet<string>, string, DesignFacts)>();
+    foreach (var authority in authorities)
+    {
+      foreach (var ethics in ethicSets)
+      {
+        finishes.Add((ethics, authority.Key, Facts(design with { Ethics = [.. ethics], Authority = authority.Key, Origin = null })));
+      }
+    }
+
+    return _finishes[key] = finishes;
+  }
+
+  /// <summary>
+  /// The ways to finish the design's ethics and authority, keeping what's picked, so that the origin and
+  /// the authority both have their requirements met. Lazy, so a yes/no question stops at the first.
+  /// </summary>
+  private IEnumerable<(IReadOnlySet<string> Ethics, string Authority)> Completions(EmpireDesign design, string origin)
+  {
+    if (!catalog.Origins.TryGetValue(origin, out var o))
+    {
+      yield break;
+    }
+
+    foreach (var (ethics, authority, facts) in Finishes(design))
+    {
+      if (Unmet(o, facts).Count == 0 && Unmet(catalog.Authorities[authority], facts with { Origin = origin }).Count == 0)
+      {
+        yield return (ethics, authority);
+      }
+    }
+  }
+
+  private bool FitsOpenChoices(EmpireDesign design, string origin)
+  {
+    var key = OpenKey(design) + "|" + origin;
+    if (!_fits.TryGetValue(key, out var fits))
+    {
+      // Most origins that fail, fail on something ethics and authority can't change (species class,
+      // nomads, civics): rule those out at once rather than trying every finish.
+      var o = catalog.Origins.GetValueOrDefault(origin);
+      var facts = Facts(design) with { Origin = null };
+      fits = o is not null
+        && Open(o.Potential, facts) != TriState.False
+        && Open(o.Possible, facts) != TriState.False
+        && Completions(design, origin).Any();
+      _fits[key] = fits;
+    }
+
+    return fits;
+  }
+
+  /// <summary>
+  /// A requirement block judged with the ethics and authority left open: False when it fails whatever they
+  /// turn out to be, True when it holds whatever, otherwise Unknown. A block with a DLC limit is Unknown.
+  /// </summary>
+  private TriState Open(JsonArray? block, DesignFacts facts)
+  {
+    if (block is null || block.Count == 0)
+    {
+      return TriState.True;
+    }
+
+    var result = TriState.True;
+    foreach (var entry in block.OfType<JsonObject>())
+    {
+      var state = OpenEntry(entry, facts);
+      if (state == TriState.False)
+      {
+        return TriState.False;
+      }
+
+      if (state == TriState.Unknown)
+      {
+        result = TriState.Unknown;
+      }
+    }
+
+    return result;
+  }
+
+  private TriState OpenEntry(JsonObject entry, DesignFacts facts)
+  {
+    var key = (string?)entry["k"] ?? string.Empty;
+    var value = entry["v"] as JsonArray;
+    switch (key)
+    {
+      case "text" or "":
+        return TriState.True;
+      case "limit" or "ethics" or "authority":
+        return TriState.Unknown;
+      case "AND" when value is not null:
+        return Open(value, facts);
+      case "OR" when value is not null:
+      {
+        var states = value.OfType<JsonObject>().Where(e => (string?)e["k"] is not ("text" or null)).Select(e => OpenEntry(e, facts)).ToList();
+        return states.Count == 0 || states.Contains(TriState.True) ? TriState.True : states.Contains(TriState.Unknown) ? TriState.Unknown : TriState.False;
+      }
+      case "NOT" or "NOR" when value is not null:
+      {
+        var states = value.OfType<JsonObject>().Where(e => (string?)e["k"] is not ("text" or null)).Select(e => OpenEntry(e, facts)).ToList();
+        return states.Contains(TriState.True) ? TriState.False : states.Contains(TriState.Unknown) ? TriState.Unknown : TriState.True;
+      }
+      default:
+        // Anything else doesn't depend on ethics or authority: judge it as it stands.
+        return Requirements.Evaluate(new JsonArray(entry.DeepClone()), facts, Wording).IsMet ? TriState.True : TriState.False;
+    }
+  }
+
+  /// <summary>
+  /// Why a pick leaves no way to finish the ethics and authority that suits the origin; null when there
+  /// still is one, when there's no origin, or when the picks before it didn't suit the origin either (then
+  /// it isn't this pick's doing, and the design check says what's wrong).
+  /// </summary>
+  private string? OriginMisfit(EmpireDesign before, EmpireDesign after)
+  {
+    if (after.Origin is not { } origin || !catalog.Origins.TryGetValue(origin, out var o)
+        || FitsOpenChoices(after, origin) || !FitsOpenChoices(before, origin))
+    {
+      return null;
+    }
+
+    var reasons = Unmet(o, Facts(after) with { Origin = null });
+    return reasons.Count > 0 ? $"{o.Name} {reasons[0]}" : $"doesn't fit {o.Name}";
+  }
+
+  /// <summary>
+  /// What the origin decides for the ethics and authority still open: the ethics every way of finishing the
+  /// design has (Gestalt Consciousness for Lost Makers), and the authority when only one fits. When the
+  /// picks already made can't suit the origin, they're cleared down to what it decides.
+  /// </summary>
+  public (IReadOnlyList<string> Ethics, string? Authority) FitToOrigin(EmpireDesign design)
+  {
+    if (design.Origin is not { } origin || !catalog.Origins.ContainsKey(origin))
+    {
+      return (design.Ethics, design.Authority);
+    }
+
+    var fits = Completions(design, origin).ToList();
+    var ethics = design.Ethics.ToList();
+    var authority = design.Authority;
+    if (fits.Count == 0)
+    {
+      // The picks so far don't suit the origin: start the ethics and authority over from what it allows.
+      fits = Completions(design with { Ethics = [], Authority = null }, origin).ToList();
+      if (fits.Count == 0)
+      {
+        return (design.Ethics, design.Authority); // nothing suits it: the design check says why
+      }
+
+      ethics = [];
+      authority = null;
+    }
+
+    var always = fits.Skip(1).Aggregate(new HashSet<string>(fits[0].Ethics, StringComparer.Ordinal), (all, f) => { all.IntersectWith(f.Ethics); return all; });
+    ethics.AddRange(always.Where(e => !ethics.Contains(e)).OrderBy(e => e, StringComparer.Ordinal));
+    if (authority is null && fits.Select(f => f.Authority).Distinct().Count() == 1)
+    {
+      authority = fits[0].Authority;
+    }
+
+    return (ethics, authority);
+  }
 
   /// <summary>
   /// What picking something would break among the choices already made: requirements of the authority,
@@ -253,7 +511,8 @@ public sealed class DesignRules(DesignCatalog catalog)
 
   /// <summary>
   /// The world preference the origin sets for the founder species (Void Dwellers: habitats; Shattered
-  /// Ring: ring world...), or null. A second species picks its own.
+  /// Ring: ring world...), or null: the species class's own version when it has one (a machine gets the
+  /// machine Habitat Preference). A second species picks its own.
   /// </summary>
   public string? ForcedPreference(EmpireDesign design, bool secondary)
   {
@@ -262,10 +521,11 @@ public sealed class DesignRules(DesignCatalog catalog)
       return null;
     }
 
-    return catalog.Traits.Values.FirstOrDefault(t => t.IsPreference && t.PlanetClass == planetClass)?.Key;
+    var matches = catalog.Traits.Values.Where(t => t.IsPreference && t.PreferredClasses.Contains(planetClass)).ToList();
+    return (matches.FirstOrDefault(t => t.Archetypes.Contains(design.Species.Archetype)) ?? matches.FirstOrDefault())?.Key;
   }
 
-  /// <summary>Whether a species of this archetype picks a world preference (machines don't).</summary>
+  /// <summary>Whether a species of this archetype picks a world preference (organics and lithoids a climate; machines Wet, Dry or Cold).</summary>
   public bool HasPreference(SpeciesDesign species) =>
     catalog.Traits.Values.Any(t => t.IsPickablePreference && t.Archetypes.Contains(species.Archetype));
 
@@ -652,6 +912,11 @@ public sealed class DesignRules(DesignCatalog catalog)
     foreach (var unpickable in chosen.Where(t => !t.IsPickablePreference))
     {
       issues.Add(new(DesignIssueLevel.Error, area, $"{unpickable.Name} can't be picked: only an origin or an event gives it."));
+    }
+
+    foreach (var wrong in chosen.Where(t => t.IsPickablePreference && !t.Archetypes.Contains(species.Archetype)))
+    {
+      issues.Add(new(DesignIssueLevel.Error, area, $"{wrong.Name} isn't for {DesignCatalog.Archetype(species.Archetype).Label.ToLowerInvariant()} species."));
     }
   }
 

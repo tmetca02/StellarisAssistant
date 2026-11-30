@@ -10,6 +10,9 @@
     var preference = Species.Traits.FirstOrDefault(IsPreference) ?? string.Empty;
     var preferences = Rules.PreferenceOptions(Design, Secondary);
 }
+@if (ShowIdentity)
+{
+<div class="identity">
 <div class="grid">
     <div>
         <label for="@($"{Id}-name")">Name</label>
@@ -17,7 +20,7 @@
     </div>
     <div>
         <label for="@($"{Id}-class")">Species class</label>
-        <select id="@($"{Id}-class")" @bind="Species.Archetype" @bind:after="NotifyAsync">
+        <select id="@($"{Id}-class")" @bind="Species.Archetype" @bind:after="ArchetypeChangedAsync">
             @foreach (var archetype in DesignCatalog.Archetypes)
             {
                 <option value="@archetype.Key">@archetype.Label (@archetype.TraitPoints trait point@(archetype.TraitPoints == 1 ? "" : "s"), up to @archetype.MaxTraits traits)</option>
@@ -25,6 +28,7 @@
         </select>
     </div>
 </div>
+@Origin
 @if (forcedPreference is { } set)
 {
     <p class="hint">World preference: <strong>@Rules.Catalog.Name(set)</strong>, set by the origin.</p>
@@ -48,6 +52,11 @@ else if (Rules.HasPreference(Species.ToDesign()))
         <ItemInfoView Title="@Rules.Catalog.Name(preference)" Info="Rules.Catalog.InfoOf(preference)" />
     }
 }
+</div>
+}
+@if (ShowTraits)
+{
+<div class="traits">
 @if (forced.Count > 0)
 {
     <p class="hint">Added by the origin or civics: @string.Join(", ", forced.Select(Rules.Catalog.Name))</p>
@@ -60,6 +69,8 @@ else if (Rules.HasPreference(Species.ToDesign()))
          OnChanged="OnChanged"
          Summary="@($"{budget.Used} of {budget.Available} points · {budget.Picks} of {budget.MaxPicks} traits")"
          SummaryIsBad="@(budget.Used > budget.Available || budget.Picks > budget.MaxPicks)" />
+</div>
+}
 
 @code {
     [Parameter, EditorRequired] public SpeciesDraft Species { get; set; } = default!;
@@ -69,12 +80,28 @@ else if (Rules.HasPreference(Species.ToDesign()))
     [Parameter, EditorRequired] public EmpireDesign Design { get; set; } = default!;
 
     [Parameter] public bool Secondary { get; set; }
+
+    /// <summary>Between the species class and the world preference: the origin picker for the founder species (an origin can set the preference).</summary>
+    [Parameter] public RenderFragment? Origin { get; set; }
+
+    /// <summary>Name, class and world preference (the wizard shows them on their own step).</summary>
+    [Parameter] public bool ShowIdentity { get; set; } = true;
+
+    /// <summary>The traits (the wizard's next step).</summary>
+    [Parameter] public bool ShowTraits { get; set; } = true;
     [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
 
     /// <summary>Raised after the species changes, so the page re-runs the rules.</summary>
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private Task NotifyAsync() => OnChanged.InvokeAsync();
+
+    /// <summary>A new species class drops the world preference that belonged to the old one (Ocean isn't a machine preference).</summary>
+    private async Task ArchetypeChangedAsync()
+    {
+        Species.Traits.RemoveAll(key => Rules.Catalog.Traits.TryGetValue(key, out var trait) && trait.IsPreference && !trait.Archetypes.Contains(Species.Archetype));
+        await OnChanged.InvokeAsync();
+    }
 
     private bool IsPreference(string key) => Rules.Catalog.Traits.TryGetValue(key, out var trait) && trait.IsPreference;
 

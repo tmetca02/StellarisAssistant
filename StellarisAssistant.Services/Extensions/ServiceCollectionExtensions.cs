@@ -33,6 +33,7 @@ public static class ServiceCollectionExtensions
     services.AddScoped<StellarisAssistant.Services.Plans.IPlanService, StellarisAssistant.Services.Plans.PlanService>();
     services.AddScoped<IChatHistoryService, ChatHistoryService>();
     services.AddScoped<IAiMemoryService, AiMemoryService>();
+    services.AddScoped<IAiUsageService, AiUsageService>();
     return services;
   }
 }

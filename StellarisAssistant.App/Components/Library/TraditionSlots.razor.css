@@ -1,0 +1,38 @@
+﻿h3 { margin: 20px 0 6px; font-size: 15px; }
+.hint { margin: 6px 0 0; font-size: 12px; color: #9AA6BF; }
+.row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.grow { flex: 1 1 auto; }
+.order { color: #5EEAD4; min-width: 22px; font-variant-numeric: tabular-nums; }
+select, input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid #24304A;
+    background: #0D1324;
+    color: #E6EAF2;
+    font: inherit;
+}
+.row select { flex: 1 1 auto; min-width: 0; width: auto; }
+select:focus-visible, input:focus-visible, .icon-btn:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 1px; }
+.tree { margin-top: 8px; padding: 8px 12px 12px; border-radius: 10px; border: 1px solid #1A2338; background: #0F1626; }
+.tree .row { margin-top: 0; }
+.note-input { margin-top: 8px; min-height: 32px; font-size: 13px; }
+.perk-slot { margin-top: 6px; }
+.perk .note-input { margin-top: 0; flex: 1 1 200px; width: auto; }
+.perk-info { margin: 4px 0 0 30px; }
+.perk-info summary { cursor: pointer; font-size: 12px; color: #9AA6BF; }
+.perk-info summary:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 1px; }
+.icon-btn {
+    min-width: 30px;
+    min-height: 30px;
+    border-radius: 8px;
+    border: 1px solid #24304A;
+    background: #172036;
+    color: #C9D2E3;
+    cursor: pointer;
+    font: inherit;
+}
+.icon-btn:hover:not(:disabled) { background: #1E2A45; }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }

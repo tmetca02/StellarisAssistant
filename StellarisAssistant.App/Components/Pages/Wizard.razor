@@ -1,0 +1,605 @@
+﻿@page "/library/wizard"
+@using Microsoft.Extensions.Options
+@using StellarisAssistant.AI
+@using StellarisAssistant.Core
+@using StellarisAssistant.Rules.Design
+@using StellarisAssistant.Services.Chat
+@using StellarisAssistant.Services.Plans
+@using StellarisAssistant.Services.Reference
+@using StellarisAssistant.Services.Wizard
+@inject IPlanService Plans
+@inject IReferenceService References
+@inject IChatHistoryService ChatHistory
+@inject IAiUsageService AiUsage
+@inject AiCompletion Completion
+@inject IOptionsMonitor<AiOptions> AiSettings
+@inject NavigationManager Navigation
+
+<h1>New empire</h1>
+<p class="muted intro">
+    Eight steps from how you want to play to a saved template. Every step only offers what the game's empire
+    creator allows with your picks so far. Ask for suggestions on any step: the AI reads your goal and your
+    picks, and every suggestion is checked by the rules before you can apply it.
+</p>
+
+@if (_dataError is { } dataError)
+{
+    <p class="error" role="alert">@dataError</p>
+}
+@if (_error is { } error)
+{
+    <p class="error" role="alert">@error</p>
+}
+
+@{
+    // The wizard has a second species exactly when the origin or a civic adds one.
+    _draft.HasSecondSpecies = _rules.SecondarySpeciesSources(_draft.ToDesign()).Count > 0;
+    var design = _draft.ToDesign();
+    var strategy = _draft.ToStrategy();
+    var issues = _rules.Validate(design, strategy);
+}
+
+<div class="wizard">
+    <nav class="steps" aria-label="Wizard steps">
+        <ol>
+            @for (var i = 0; i < Steps.Length; i++)
+            {
+                var index = i;
+                var errors = issues.Count(x => x.Level == DesignIssueLevel.Error && Steps[index].Areas.Contains(x.Area));
+                <li>
+                    <button type="button" class="step-link @(index == _step ? "current" : "")" aria-current="@(index == _step ? "step" : null)"
+                            @onclick="() => GoTo(index)">
+                        <span class="number">@(index + 1)</span>
+                        <span class="title">@Steps[index].Title</span>
+                        @if (errors > 0)
+                        {
+                            <span class="badge bad" aria-label="@($"{errors} problem{(errors == 1 ? "" : "s")}")">@errors</span>
+                        }
+                    </button>
+                </li>
+            }
+        </ol>
+    </nav>
+
+    <section class="step" aria-labelledby="step-h">
+        <h2 id="step-h">@(_step + 1). @Steps[_step].Title</h2>
+        <p class="hint">@Steps[_step].Hint</p>
+
+        @switch (_step)
+        {
+            case 0:
+                <label for="plan-name">Name for the template</label>
+                <input id="plan-name" @bind="_draft.Name" @bind:event="oninput" />
+                <label for="goal">How do you want to play?</label>
+                <textarea id="goal" rows="5" @bind="_draft.Notes" @bind:event="oninput"
+                          placeholder="e.g. A peaceful tall research empire that befriends its neighbours and wins through technology. Or: a hive mind that eats the galaxy."></textarea>
+                <p class="hint">Saved as the plan's notes. The more you say here, the better the suggestions.</p>
+                break;
+            case 1:
+                <SpeciesEditor Species="_draft.Species" Rules="_rules" Design="design" Secondary="false" Id="species" ShowTraits="false" OnChanged="Changed">
+                    <Origin><OriginPicker Draft="_draft" Rules="_rules" OnChanged="Changed" /></Origin>
+                </SpeciesEditor>
+                break;
+            case 2:
+                <SpeciesEditor Species="_draft.Species" Rules="_rules" Design="design" Secondary="false" Id="species" ShowIdentity="false" OnChanged="Changed" />
+                break;
+            case 3:
+                <KeyList Label="Ethics" Items="_draft.Ethics" Id="ethics"
+                         Options="RefOption.From(_rules.EthicOptions(design), RefOption.Points)"
+                         NameOf="EthicLabel" Describe="_rules.Catalog.InfoOf" OnChanged="Changed"
+                         Summary="@($"{_rules.EthicsSpent(design)} of {DesignCatalog.EthicsPoints} points")"
+                         SummaryIsBad="@(_rules.EthicsSpent(design) != DesignCatalog.EthicsPoints)" />
+                break;
+            case 4:
+                var authorities = _rules.AuthorityOptions(design);
+                <label for="authority">Authority</label>
+                <select id="authority" @bind="_draft.Authority">
+                    <option value="">—</option>
+                    @foreach (var item in authorities.Where(o => !o.IsBlocked || o.Key == _draft.Authority))
+                    {
+                        <option value="@item.Key">@item.Name</option>
+                    }
+                </select>
+                @if (_draft.Authority.Length > 0)
+                {
+                    <ItemInfoView Title="@_rules.Catalog.Name(_draft.Authority)" Info="_rules.Catalog.InfoOf(_draft.Authority)" />
+                }
+                <NotListed Options="authorities.Where(o => o.Key != _draft.Authority).ToList()" What="authorities" />
+                break;
+            case 5:
+                var civics = _rules.CivicOptions(design);
+                var sources = _rules.SecondarySpeciesSources(design);
+                <KeyList Label="Civics" Items="_draft.Civics" Id="civics"
+                         Options="RefOption.From(civics, CivicCost)"
+                         NameOf="_rules.Catalog.Name" Describe="_rules.Catalog.InfoOf" OnChanged="Changed"
+                         Summary="@($"{_rules.CivicPointsUsed(design)} of {_rules.CivicPointsAvailable(design)} civic points")"
+                         SummaryIsBad="@(_rules.CivicPointsUsed(design) > _rules.CivicPointsAvailable(design))" />
+                <NotListed Options="civics" What="civics" />
+                @if (sources.Count > 0)
+                {
+                    <h3>Second species</h3>
+                    <p class="hint">@string.Join(" and ", sources.Select(s => s.Name)) add@(sources.Count == 1 ? "s" : "") a second starting species.</p>
+                    <SpeciesEditor Species="_draft.SecondSpecies" Rules="_rules" Design="design" Secondary="true" Id="second-species" OnChanged="Changed" />
+                }
+                break;
+            case 6:
+                <TraditionSlots Draft="_draft" Design="design" Rules="_rules" Ref="_ref" OnChanged="Changed" />
+                break;
+            case 7:
+                <dl class="review">
+                    <dt>Name</dt><dd>@_draft.Name</dd>
+                    <dt>Goal</dt><dd class="pre">@(_draft.Notes.Length > 0 ? _draft.Notes : "—")</dd>
+                    <dt>Founder species</dt><dd>@SpeciesLine(design.Species, secondary: false)</dd>
+                    @if (design.SecondarySpecies is { } second)
+                    {
+                        <dt>Second species</dt><dd>@SpeciesLine(second, secondary: true)</dd>
+                    }
+                    <dt>Ethics</dt><dd>@Names(design.Ethics)</dd>
+                    <dt>Authority</dt><dd>@Names(design.Authority is { } a ? [a] : [])</dd>
+                    <dt>Origin</dt><dd>@Names(design.Origin is { } o ? [o] : [])</dd>
+                    <dt>Civics</dt><dd>@Names(design.Civics)</dd>
+                    <dt>Tradition trees</dt><dd>@string.Join(", ", strategy.Traditions.Select(t => _ref.Label(t.Tree)).DefaultIfEmpty("—"))</dd>
+                    <dt>Ascension perks</dt><dd>@string.Join(", ", strategy.AscensionPerks.Select(p => _ref.Label(p.Perk)).DefaultIfEmpty("—"))</dd>
+                </dl>
+                <section class="check-panel" aria-labelledby="check-h">
+                    <h3 id="check-h">Design check</h3>
+                    @if (issues.All(x => x.Level == DesignIssueLevel.Note))
+                    {
+                        <p class="ok small">Valid for the empire designer, as far as these rules go.</p>
+                    }
+                    <ul class="issues">
+                        @foreach (var issue in issues.OrderBy(x => x.Level))
+                        {
+                            <li class="issue @issue.Level.ToString().ToLowerInvariant()">
+                                <span class="level">@issue.Level</span>
+                                <span class="area">@issue.Area</span>
+                                <span>@issue.Message</span>
+                            </li>
+                        }
+                    </ul>
+                </section>
+                <p class="hint">Saved as a template in the Empire Library, where you can keep editing it and start a run for a game. A design with problems can still be saved and fixed later.</p>
+                break;
+        }
+
+        @{
+            var stepIssues = _step is > 0 and < 7 ? issues.Where(x => x.Level != DesignIssueLevel.Note && Steps[_step].Areas.Contains(x.Area)).ToList() : [];
+        }
+        @if (stepIssues.Count > 0)
+        {
+            <ul class="issues step-issues">
+                @foreach (var issue in stepIssues)
+                {
+                    <li class="issue @issue.Level.ToString().ToLowerInvariant()"><span class="level">@issue.Level</span> <span>@issue.Message</span></li>
+                }
+            </ul>
+        }
+
+        <div class="row actions">
+            <button type="button" class="btn" disabled="@(_step == 0)" @onclick="() => GoTo(_step - 1)">Back</button>
+            @if (_step < Steps.Length - 1)
+            {
+                <button type="button" class="btn primary" @onclick="() => GoTo(_step + 1)">Next: @Steps[_step + 1].Title</button>
+            }
+            else
+            {
+                <button type="button" class="btn primary" disabled="@(_busy || _draft.Name.Trim().Length == 0)" @onclick="SaveAsync">Save template</button>
+            }
+        </div>
+    </section>
+
+    @if (Steps[_step].Parts.Length > 0)
+    {
+        <aside class="advisor" aria-labelledby="advisor-h">
+            <h3 id="advisor-h">Suggestions</h3>
+            @if (AiUnavailable is { } why)
+            {
+                <p class="muted small">@why</p>
+            }
+            else
+            {
+                @foreach (var part in Steps[_step].Parts)
+                {
+                    <button type="button" class="btn" disabled="@(_asking is not null)" @onclick="() => SuggestAsync(part)">
+                        @(_asking == part ? "Thinking…" : part.Button)
+                    </button>
+                }
+                @if (_adviceError is { } adviceError)
+                {
+                    <p class="bad small" role="alert">@adviceError</p>
+                }
+                @if (_advice is { } advice && advice.Part.Step == _step)
+                {
+                    @if (advice.Cards.Count == 0)
+                    {
+                        <p class="muted small">No usable suggestions came back. Try again, or say more about your goal in step 1.</p>
+                    }
+                    @foreach (var card in advice.Cards)
+                    {
+                        <div class="card @(card.Problems.Count > 0 ? "invalid" : "")">
+                            <p class="picks">@string.Join(", ", card.Suggestion.Keys.Select(Label))</p>
+                            @if (card.Suggestion.Why.Length > 0)
+                            {
+                                <p class="why">@card.Suggestion.Why</p>
+                            }
+                            @if (card.Problems.Count > 0)
+                            {
+                                <p class="bad small">Doesn't fit: @string.Join("; ", card.Problems)</p>
+                            }
+                            <button type="button" class="btn small-btn" disabled="@(card.Problems.Count > 0)" @onclick="() => Apply(advice.Part, card)">Apply</button>
+                        </div>
+                    }
+                    <p class="muted tiny">@advice.Usage</p>
+                }
+            }
+        </aside>
+    }
+</div>
+
+@code {
+    /// <summary>A Suggest button: what it asks for, on which step.</summary>
+    private sealed record Part(int Step, string Key, string Button);
+
+    private sealed record StepDef(string Title, string Hint, string[] Areas, Part[] Parts);
+
+    private static readonly StepDef[] Steps =
+    [
+        new("Goal", "Name the empire and say how you want to play: it guides every suggestion.", [], []),
+        new("Species & origin", "The species class decides trait points and which origins, authorities and civics fit. The origin comes before the world preference: some origins set it.",
+            ["Species", "Origin"], [new(1, "species", "Suggest a species class and world"), new(1, "origin", "Suggest an origin")]),
+        new("Traits", "Spend the species' trait points. Negative traits give points back.", ["Species"], [new(2, "traits", "Suggest traits")]),
+        new("Ethics", "Three points: regular ethics cost 1, fanatic 2. One per axis; Gestalt Consciousness stands alone.", ["Ethics"], [new(3, "ethics", "Suggest ethics")]),
+        new("Authority", "How the empire is ruled. Gestalt empires are Hive Minds or Machine Intelligences.", ["Authority"], [new(4, "authority", "Suggest an authority")]),
+        new("Civics", "Spend the civic points. Some civics and origins add a second starting species.", ["Civics", "Second species"], [new(5, "civics", "Suggest civics")]),
+        new("Traditions & perks", "Seven tradition trees and eight ascension perks, in order. Ascension trees need their path perk.", ["Traditions", "Ascension perks"],
+            [new(6, "trees", "Suggest tradition trees"), new(6, "perks", "Suggest ascension perks")]),
+        new("Review", "Check the design and save it as a template.", [], []),
+    ];
+
+    private readonly PlanDraft _draft = new() { Kind = PlanKind.Template, Name = "New empire" };
+    private ReferenceLists _ref = ReferenceLists.Empty;
+    private DesignRules _rules = new(DesignCatalog.Empty);
+    private int _step;
+    private bool _busy;
+    private string? _error;
+    private string? _dataError;
+
+    private Part? _asking;
+    private Advice? _advice;
+    private string? _adviceError;
+
+    /// <summary>A suggestion with what's wrong with it, if anything, once checked by the rules.</summary>
+    private sealed record Card(WizardSuggestion Suggestion, IReadOnlyList<string> Problems);
+
+    private sealed record Advice(Part Part, IReadOnlyList<Card> Cards, string Usage);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var data = await DesignData.LoadAsync(References);
+            (_ref, _rules, _dataError) = (data.Ref, data.Rules, data.Error);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Couldn't load the game's reference data: {ex.Message}";
+        }
+    }
+
+    private void GoTo(int step)
+    {
+        _step = Math.Clamp(step, 0, Steps.Length - 1);
+        _adviceError = null;
+    }
+
+    private void Changed()
+    {
+    }
+
+    private string? AiUnavailable => ChatClientFactory.Incomplete(AiSettings.CurrentValue) is { } why
+        ? $"Suggestions need an AI provider ({why.TrimEnd('.')}). Set one up in Settings; the wizard works without it."
+        : null;
+
+    // ---------------------------------------------------------------- Suggestions
+
+    private async Task SuggestAsync(Part part)
+    {
+        _asking = part;
+        _adviceError = null;
+        try
+        {
+            var options = AiSettings.CurrentValue;
+            if (options.MonthlyTokenBudget > 0)
+            {
+                var used = (await ChatHistory.GetTokenUsageAsync(1, StellarisAssistant.App.Services.ChatState.TimeZoneId())).FirstOrDefault(u => u.IsTotal)?.Tokens ?? 0;
+                if (used >= options.MonthlyTokenBudget)
+                {
+                    _adviceError = $"This month's token budget is used up ({used:N0} of {options.MonthlyTokenBudget:N0}). Raise it in Settings to get suggestions.";
+                    return;
+                }
+            }
+
+            var ask = Ask(part);
+            var answer = await Completion.CompleteAsync(options, WizardPrompts.SystemPrompt, WizardPrompts.User(ask));
+            await AiUsage.RecordAsync($"wizard:{part.Key}", answer.ModelId, answer.InputTokens, answer.OutputTokens);
+
+            var offered = ask.Options.Select(o => o.Key).ToHashSet(StringComparer.Ordinal);
+            var cards = WizardPrompts.Parse(answer.Text, offered).Select(s => new Card(s, Problems(part, s.Keys))).ToList();
+            _advice = new Advice(part, cards, $"{answer.InputTokens + answer.OutputTokens:N0} tokens · {answer.ModelId}");
+        }
+        catch (Exception ex)
+        {
+            _adviceError = $"The AI request failed: {ex.Message}";
+        }
+        finally
+        {
+            _asking = null;
+        }
+    }
+
+    /// <summary>What the AI is asked for a part: the step, the rules for an answer, and the options the rules engine allows.</summary>
+    private WizardAsk Ask(Part part)
+    {
+        var design = _draft.ToDesign();
+        var archetype = DesignCatalog.Archetype(design.Species.Archetype);
+        WizardOption Option(DesignOption o, string cost) => new(o.Key, Label(o.Key), Detail(o.Key, cost));
+
+        return part.Key switch
+        {
+            "species" => new WizardAsk("Species class and world preference",
+                "One species class key and one world preference key that fits that class (each preference says which classes it's for).",
+                _draft.Notes, Summary(design),
+                [
+                    .. DesignCatalog.Archetypes.Select(a => new WizardOption(a.Key, a.Label, $"species class: {a.TraitPoints} trait points, up to {a.MaxTraits} traits")),
+                    .. _rules.Catalog.Traits.Values.Where(t => t.IsPickablePreference)
+                        .Select(t => new WizardOption(t.Key, t.Name,
+                            $"world preference for {string.Join("/", DesignCatalog.Archetypes.Where(a => t.Archetypes.Contains(a.Key)).Select(a => a.Label))}: " +
+                            string.Join("; ", _rules.Catalog.InfoOf(t.Key)?.Effects.Take(2) ?? []))),
+                ]),
+            "traits" => new WizardAsk("Traits",
+                $"A set of traits for a {archetype.Label.ToLowerInvariant()} species: their costs add up to at most {archetype.TraitPoints} points " +
+                $"(negative costs give points back), at most {archetype.MaxTraits} traits that cost anything, and no two opposites.",
+                _draft.Notes, Summary(design),
+                _rules.TraitOptions(WithoutTraits(design), secondary: false).Where(o => !o.IsBlocked).Select(o => Option(o, $"cost {o.Cost}")).ToList()),
+            "ethics" => new WizardAsk("Ethics",
+                "A set of ethics costing exactly 3 points: regular ethics 1, fanatic 2, Gestalt Consciousness 3 and alone. At most one per axis: " +
+                "an ethic and its fanatic version share one, and so do opposites (Materialist/Spiritualist, Egalitarian/Authoritarian, Xenophile/Xenophobe, Militarist/Pacifist).",
+                _draft.Notes, Summary(design),
+                _rules.EthicOptions(design with { Ethics = [] }).Where(o => !o.IsBlocked).Select(o => Option(o, $"cost {o.Cost}")).ToList()),
+            "authority" => new WizardAsk("Authority", "One authority key.", _draft.Notes, Summary(design),
+                _rules.AuthorityOptions(design).Where(o => !o.IsBlocked).Select(o => Option(o, "")).ToList()),
+            "origin" => new WizardAsk("Origin", "One origin key.", _draft.Notes, Summary(design),
+                _rules.OriginOptions(design).Where(o => !o.IsBlocked).Select(o => Option(o, "")).ToList()),
+            "civics" => new WizardAsk("Civics",
+                $"A set of civics whose costs add up to at most {_rules.CivicPointsAvailable(design with { Civics = [] })} civic points (each costs 1 unless noted).",
+                _draft.Notes, Summary(design),
+                _rules.CivicOptions(design with { Civics = [] }).Where(o => !o.IsBlocked).Select(o => Option(o, o.Cost == 1 ? "" : $"cost {o.Cost}")).ToList()),
+            "trees" => new WizardAsk("Tradition trees",
+                $"{PlanStrategy.TreeSlots} tradition trees in the order to adopt them. An ascension tree (marked) only fits if its path perk is among the ascension perks below.",
+                _draft.Notes, Summary(design),
+                _rules.TreeOptions(design, Enumerable.Repeat("", PlanStrategy.TreeSlots).ToList(), _draft.Perks.Select(p => p.Perk).ToList(), 0)
+                    .Where(o => !o.IsBlocked)
+                    .Select(o => Option(o, _rules.Catalog.TraditionTrees[o.Key].IsAscension ? "ascension tree" : "")).ToList()),
+            _ => new WizardAsk("Ascension perks",
+                $"{PlanStrategy.PerkSlots} ascension perks in the order to take them. A perk marked 'from perk N' can't be taken earlier than that.",
+                _draft.Notes, Summary(design),
+                PerkOptionsWithEarliestSlot(design)),
+        };
+    }
+
+    /// <summary>Every perk the design allows, with the first slot it can go in (some need perks taken before them).</summary>
+    private IReadOnlyList<WizardOption> PerkOptionsWithEarliestSlot(EmpireDesign design)
+    {
+        var trees = _draft.Trees.Select(t => t.Tree).ToList();
+        var earliest = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var slot = 0; slot < PlanStrategy.PerkSlots; slot++)
+        {
+            // Placeholders count as perks taken before the slot.
+            var before = Enumerable.Range(0, PlanStrategy.PerkSlots).Select(i => i < slot ? $"slot_{i}" : string.Empty).ToList();
+            foreach (var option in _rules.PerkOptions(design, trees, before, slot).Where(o => !o.IsBlocked))
+            {
+                earliest.TryAdd(option.Key, slot);
+            }
+        }
+
+        return earliest.Select(e => new WizardOption(e.Key, Label(e.Key), Detail(e.Key, e.Value == 0 ? "" : $"from perk {e.Value + 1}"))).ToList();
+    }
+
+    /// <summary>Checks a suggestion against the rules: what it would break that isn't broken already.</summary>
+    private IReadOnlyList<string> Problems(Part part, IReadOnlyList<string> keys)
+    {
+        var before = _draft.ToDesign();
+        var strategyBefore = _draft.ToStrategy();
+        var (after, strategyAfter) = Trial(part, keys, before, strategyBefore);
+        var areas = Steps[part.Step].Areas;
+        var had = _rules.Validate(before, strategyBefore).Where(i => i.Level == DesignIssueLevel.Error).Select(i => i.Message).ToHashSet();
+        var problems = _rules.Validate(after, strategyAfter)
+            .Where(i => i.Level == DesignIssueLevel.Error && areas.Contains(i.Area) && !had.Contains(i.Message))
+            .Select(i => i.Message.TrimEnd('.'))
+            .ToList();
+
+        // A set-valued step also needs the right total.
+        if (part.Key == "ethics" && _rules.EthicsSpent(after) != DesignCatalog.EthicsPoints)
+        {
+            problems.Add($"its ethics cost {_rules.EthicsSpent(after)} of {DesignCatalog.EthicsPoints} points");
+        }
+
+        return problems.Distinct().ToList();
+    }
+
+    /// <summary>The design and strategy with a suggestion applied, without touching the draft.</summary>
+    private (EmpireDesign Design, PlanStrategy Strategy) Trial(Part part, IReadOnlyList<string> keys, EmpireDesign design, PlanStrategy strategy)
+    {
+        var preference = design.Species.Traits.Where(IsPreference).ToList();
+        return part.Key switch
+        {
+            "species" => (design with
+            {
+                Species = design.Species with
+                {
+                    Archetype = keys.FirstOrDefault(k => DesignCatalog.Archetypes.Any(a => a.Key == k)) ?? design.Species.Archetype,
+                    Traits = [.. design.Species.Traits.Where(t => !IsPreference(t)), .. keys.Where(IsPreference).Take(1)],
+                },
+            }, strategy),
+            "traits" => (design with { Species = design.Species with { Traits = [.. preference, .. keys] } }, strategy),
+            "ethics" => (design with { Ethics = keys }, strategy),
+            "authority" => (design with { Authority = keys[0] }, strategy),
+            "origin" => (WithOrigin(design, keys[0]), strategy),
+            "civics" => (design with { Civics = keys }, strategy),
+            "trees" => (design, strategy with { Traditions = keys.Select(k => new TraditionTreePlan(k, [])).ToList() }),
+            _ => (design, strategy with { AscensionPerks = keys.Select(k => new AscensionPerkPlan(k)).ToList() }),
+        };
+    }
+
+    private void Apply(Part part, Card card)
+    {
+        var keys = card.Suggestion.Keys;
+        switch (part.Key)
+        {
+            case "species":
+                if (keys.FirstOrDefault(k => DesignCatalog.Archetypes.Any(a => a.Key == k)) is { } archetype)
+                {
+                    _draft.Species.Archetype = archetype;
+                }
+
+                if (keys.FirstOrDefault(IsPreference) is { } preference)
+                {
+                    _draft.Species.Traits.RemoveAll(IsPreference);
+                    _draft.Species.Traits.Add(preference);
+                }
+
+                break;
+            case "traits":
+                _draft.Species.Traits.RemoveAll(t => !IsPreference(t));
+                _draft.Species.Traits.AddRange(keys);
+                break;
+            case "ethics":
+                Replace(_draft.Ethics, keys);
+                break;
+            case "authority":
+                _draft.Authority = keys[0];
+                break;
+            case "origin":
+                OriginPicker.Apply(_draft, _rules, keys[0]);
+                break;
+            case "civics":
+                Replace(_draft.Civics, keys);
+                break;
+            case "trees":
+                for (var i = 0; i < _draft.Trees.Count; i++)
+                {
+                    var tree = _draft.Trees[i];
+                    tree.Tree = i < keys.Count ? keys[i] : string.Empty;
+                    tree.Picks.Clear();
+                    tree.Picks.AddRange((_ref.TreePicks.GetValueOrDefault(tree.Tree) ?? []).Select(o => o.Key));
+                }
+
+                break;
+            default:
+                for (var i = 0; i < _draft.Perks.Count; i++)
+                {
+                    _draft.Perks[i].Perk = i < keys.Count ? keys[i] : string.Empty;
+                }
+
+                break;
+        }
+
+        _advice = _advice! with { Cards = _advice.Cards.Where(c => c != card).ToList() };
+    }
+
+    /// <summary>The design with another origin, minus a picked world preference the origin overrides (as the picker does).</summary>
+    private EmpireDesign WithOrigin(EmpireDesign design, string origin)
+    {
+        var next = design with { Origin = origin };
+        if (_rules.ForcedPreference(next, secondary: false) is { } forced)
+        {
+            next = next with { Species = next.Species with { Traits = next.Species.Traits.Where(t => t == forced || !IsPreference(t)).ToList() } };
+        }
+
+        var (ethics, authority) = _rules.FitToOrigin(next);
+        return next with { Ethics = ethics, Authority = authority };
+    }
+
+    private static void Replace(List<string> list, IEnumerable<string> keys)
+    {
+        list.Clear();
+        list.AddRange(keys);
+    }
+
+    private static EmpireDesign WithoutTraits(EmpireDesign design) =>
+        design with { Species = design.Species with { Traits = [] } };
+
+    // ---------------------------------------------------------------- Wording
+
+    private bool IsPreference(string key) => _rules.Catalog.Traits.TryGetValue(key, out var trait) && trait.IsPreference;
+
+    private string Label(string key) =>
+        DesignCatalog.Archetypes.FirstOrDefault(a => a.Key == key)?.Label
+        ?? (_ref.Labels.ContainsKey(key) ? _ref.Label(key) : _rules.Catalog.Name(key));
+
+    /// <summary>"cost 2; +10% research..." for the AI: the cost, then the effects (or the description).</summary>
+    private string Detail(string key, string cost)
+    {
+        var info = _rules.Catalog.InfoOf(key) ?? _ref.InfoOf(key);
+        var what = info is null ? "" : info.Effects.Count > 0 ? string.Join("; ", info.Effects.Take(4)) : info.Description;
+        return string.Join("; ", new[] { cost, what }.Where(s => s.Length > 0));
+    }
+
+    private string Names(IEnumerable<string> keys) => string.Join(", ", keys.Select(Label).DefaultIfEmpty("—"));
+
+    private string SpeciesLine(SpeciesDesign species, bool secondary)
+    {
+        var name = species.Name.Trim().Length > 0 ? species.Name.Trim() : "(unnamed)";
+        return $"{name} · {DesignCatalog.Archetype(species.Archetype).Label} · {Names(species.Traits)}";
+    }
+
+    /// <summary>The design so far, for the AI: what's picked, in words.</summary>
+    private string Summary(EmpireDesign design)
+    {
+        var lines = new List<string>
+        {
+            $"Founder species: {DesignCatalog.Archetype(design.Species.Archetype).Label}; traits: {Names(design.Species.Traits)}",
+            $"Ethics: {Names(design.Ethics)}",
+            $"Authority: {Names(design.Authority is { } a ? [a] : [])}",
+            $"Origin: {Names(design.Origin is { } o ? [o] : [])}",
+            $"Civics: {Names(design.Civics)}",
+        };
+        if (_draft.Trees.Any(t => t.Tree.Length > 0))
+        {
+            lines.Add($"Tradition trees: {Names(_draft.Trees.Select(t => t.Tree).Where(t => t.Length > 0))}");
+        }
+
+        if (_draft.Perks.Any(p => p.Perk.Length > 0))
+        {
+            lines.Add($"Ascension perks: {Names(_draft.Perks.Select(p => p.Perk).Where(p => p.Length > 0))}");
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    private static string? CivicCost(int cost) => cost == 1 ? null : $"{cost} points";
+
+    private string EthicLabel(string key) =>
+        _rules.Catalog.Ethics.TryGetValue(key, out var ethic) ? $"{ethic.Name} · {RefOption.Points(ethic.Cost)}" : key;
+
+    // ---------------------------------------------------------------- Save
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var (planId, _) = await Plans.SaveAsync(null, PlanKind.Template, _draft.Name, _draft.ToDesign(), _draft.ToStrategy(), "Made with the wizard");
+            Navigation.NavigateTo($"library?plan={planId}");
+        }
+        catch (Exception ex)
+        {
+            _error = ex is ArgumentException ? ex.Message : $"Couldn't save the template: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

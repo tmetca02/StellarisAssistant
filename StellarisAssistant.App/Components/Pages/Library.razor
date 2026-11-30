@@ -33,8 +33,8 @@
 <div class="library">
     <nav class="list" aria-label="Plans">
         <div class="row">
-            <button type="button" class="btn primary" @onclick="NewTemplate">New template</button>
-            <label class="check"><input type="checkbox" checked="@_showArchived" @onchange="ToggleArchivedAsync" /> Archived</label>
+            <a class="btn primary" href="library/wizard">New with the wizard</a>
+            <button type="button" class="btn" @onclick="NewTemplate">New template</button>
         </div>
 
         @if (_plans is null)
@@ -43,13 +43,22 @@
         }
         else if (_plans.Count == 0)
         {
-            <p class="muted">No plans yet. Start with a template.</p>
+            <p class="muted">@(_showArchived ? "No plans yet. Start with a template." : "No current plans. Start with a template.")</p>
+            <div class="group-head">@ArchivedToggle</div>
         }
         else
         {
+            var first = true;
             @foreach (var group in _plans.GroupBy(p => p.Kind))
             {
-                <h2 class="group">@(group.Key == PlanKind.Template ? "Templates" : "Runs")</h2>
+                <div class="group-head">
+                    <h2 class="group">@(group.Key == PlanKind.Template ? "Templates" : "Runs")</h2>
+                    @if (first)
+                    {
+                        @ArchivedToggle
+                    }
+                </div>
+                first = false;
                 <ul class="plans">
                     @foreach (var plan in group)
                     {
@@ -126,29 +135,27 @@
             @{
                 var design = draft.ToDesign();
                 var issues = _rules.Validate(design, draft.ToStrategy());
-                var treeKeys = draft.Trees.Select(x => x.Tree).ToList();
-                var perkKeys = draft.Perks.Select(x => x.Perk).ToList();
                 var spent = _rules.EthicsSpent(design);
                 var civicsUsed = _rules.CivicPointsUsed(design);
                 var civicsAvailable = _rules.CivicPointsAvailable(design);
                 var sources = _rules.SecondarySpeciesSources(design);
                 var authorities = _rules.AuthorityOptions(design);
-                var origins = _rules.OriginOptions(design);
                 var civics = _rules.CivicOptions(design);
             }
 
             <h3>Founder species</h3>
-            <p class="hint">The species class comes first: it decides which authorities, origins and civics fit.</p>
-            <SpeciesEditor Species="draft.Species" Rules="_rules" Design="design" Secondary="false" Id="species" OnChanged="Changed" />
+            <p class="hint">The species class comes first: it decides which origins, authorities and civics fit. The origin comes before the world preference, since some origins set it.</p>
+            <SpeciesEditor Species="draft.Species" Rules="_rules" Design="design" Secondary="false" Id="species" OnChanged="Changed">
+                <Origin><OriginPicker Draft="draft" Rules="_rules" OnChanged="Changed" /></Origin>
+            </SpeciesEditor>
 
             <h3>Empire</h3>
-            <p class="hint">Ethics, authority, civics and origin belong to the empire; traits to its species. Options that don't fit the rest of the design are greyed out with the reason.</p>
+            <p class="hint">Ethics, authority and civics belong to the empire (the origin too, picked above); traits to its species. Options that don't fit the rest of the design are greyed out with the reason.</p>
             <KeyList Label="Ethics" Items="draft.Ethics" Id="ethics"
                      Options="RefOption.From(_rules.EthicOptions(design), RefOption.Points)"
                      NameOf="EthicLabel" Describe="_rules.Catalog.InfoOf" OnChanged="Changed"
                      Summary="@($"{spent} of {DesignCatalog.EthicsPoints} points")" SummaryIsBad="@(spent != DesignCatalog.EthicsPoints)" />
-            <div class="grid">
-                <div>
+            <div>
                     <label for="authority">Authority</label>
                     <select id="authority" @bind="draft.Authority">
                         <option value="">—</option>
@@ -162,22 +169,6 @@
                         <ItemInfoView Title="@_rules.Catalog.Name(draft.Authority)" Info="_rules.Catalog.InfoOf(draft.Authority)" />
                     }
                     <NotListed Options="authorities.Where(o => o.Key != draft.Authority).ToList()" What="authorities" />
-                </div>
-                <div>
-                    <label for="origin">Origin</label>
-                    <select id="origin" @bind="draft.Origin">
-                        <option value="">—</option>
-                        @foreach (var item in origins.Where(o => !o.IsBlocked || o.Key == draft.Origin))
-                        {
-                            <option value="@item.Key">@Option(item)</option>
-                        }
-                    </select>
-                    @if (draft.Origin.Length > 0)
-                    {
-                        <ItemInfoView Title="@_rules.Catalog.Name(draft.Origin)" Info="_rules.Catalog.InfoOf(draft.Origin)" />
-                    }
-                    <NotListed Options="origins.Where(o => o.Key != draft.Origin).ToList()" What="origins" />
-                </div>
             </div>
             <KeyList Label="Civics" Items="draft.Civics" Id="civics"
                      Options="RefOption.From(civics, CivicCost)"
@@ -221,64 +212,7 @@
                 </ul>
             </section>
 
-            <h3>Tradition trees, in order</h3>
-            <p class="hint">A game finishes @PlanStrategy.TreeSlots trees. Picking a tree fills in its traditions in game order; reorder them to plan which to take first.</p>
-            @for (var i = 0; i < draft.Trees.Count; i++)
-            {
-                var index = i;
-                var tree = draft.Trees[index];
-                <div class="tree">
-                    <div class="row">
-                        <span class="order">@(index + 1).</span>
-                        <select class="grow" aria-label="@($"Tradition tree {index + 1}")" value="@tree.Tree" @onchange="e => SetTree(tree, e.Value?.ToString())">
-                            <option value="">Choose a tree…</option>
-                            @foreach (var item in _rules.TreeOptions(design, treeKeys, perkKeys, index))
-                            {
-                                <option value="@item.Key">@_ref.Label(item.Key)@(item.IsBlocked ? $" — doesn't fit: {string.Join("; ", item.Reasons)}" : "")</option>
-                            }
-                        </select>
-                        <button type="button" class="icon-btn" aria-label="@($"Move tree {index + 1} up")" disabled="@(index == 0)" @onclick="() => Move(draft.Trees, index, -1)">↑</button>
-                        <button type="button" class="icon-btn" aria-label="@($"Move tree {index + 1} down")" disabled="@(index == draft.Trees.Count - 1)" @onclick="() => Move(draft.Trees, index, 1)">↓</button>
-                    </div>
-                    @if (tree.Tree.Length > 0)
-                    {
-                        <ItemInfoView Title="@_ref.Label(tree.Tree)" Info="_ref.InfoOf(tree.Tree)" />
-                        <KeyList Label="Traditions, in order" Items="tree.Picks" Options="@(_ref.TreePicks.GetValueOrDefault(tree.Tree) ?? [])"
-                                 Id="@($"picks-{index}")" AddAllLabel="Add the rest in game order" Describe="_ref.InfoOf" OnChanged="Changed" />
-                        <input class="note-input" aria-label="@($"Note for {_ref.Label(tree.Tree)}")" placeholder="Note (optional)" @bind="tree.Note" @bind:event="oninput" />
-                    }
-                </div>
-            }
-
-            <h3>Ascension perks, in order</h3>
-            <p class="hint">An empire can take @PlanStrategy.PerkSlots ascension perks. Each slot only offers perks that fit there: a perk that needs three perks first starts at slot 4, and an ascension tree needs its path perk in the plan.</p>
-            @for (var i = 0; i < draft.Perks.Count; i++)
-            {
-                var index = i;
-                var perk = draft.Perks[index];
-                <div class="perk-slot">
-                    <div class="row perk">
-                        <span class="order">@(index + 1).</span>
-                        <select class="grow" aria-label="@($"Ascension perk {index + 1}")" value="@perk.Perk" @onchange="e => perk.Perk = e.Value?.ToString() ?? string.Empty">
-                            <option value="">Choose a perk…</option>
-                            @foreach (var item in _rules.PerkOptions(design, treeKeys, perkKeys, index))
-                            {
-                                <option value="@item.Key">@_ref.Label(item.Key)@(item.IsBlocked ? $" — doesn't fit here: {string.Join("; ", item.Reasons)}" : "")</option>
-                            }
-                        </select>
-                        <input class="note-input" aria-label="@($"Note for perk {index + 1}")" placeholder="Note (optional)" @bind="perk.Note" @bind:event="oninput" />
-                        <button type="button" class="icon-btn" aria-label="@($"Move perk {index + 1} up")" disabled="@(index == 0)" @onclick="() => Move(draft.Perks, index, -1)">↑</button>
-                        <button type="button" class="icon-btn" aria-label="@($"Move perk {index + 1} down")" disabled="@(index == draft.Perks.Count - 1)" @onclick="() => Move(draft.Perks, index, 1)">↓</button>
-                    </div>
-                    @if (perk.Perk.Length > 0)
-                    {
-                        <details class="perk-info">
-                            <summary>What it does</summary>
-                            <ItemInfoView Title="@_ref.Label(perk.Perk)" Info="_ref.InfoOf(perk.Perk)" />
-                        </details>
-                    }
-                </div>
-            }
+            <TraditionSlots Draft="draft" Design="design" Rules="_rules" Ref="_ref" OnChanged="Changed" />
 
             <label for="plan-notes">Notes</label>
             <textarea id="plan-notes" rows="4" @bind="draft.Notes" @bind:event="oninput"></textarea>
@@ -341,6 +275,9 @@
     private DesignRules _rules = new(DesignCatalog.Empty);
     private PlanDraft? _draft;
     private bool _showArchived;
+
+    /// <summary>Show archived plans too; sits on the first list heading.</summary>
+    private RenderFragment ArchivedToggle => @<label class="check"><input type="checkbox" checked="@_showArchived" @onchange="ToggleArchivedAsync" /> Show archived</label>;
     private bool _busy;
     private bool _confirmDelete;
     private string? _error;
@@ -356,12 +293,20 @@
         BoardState.Changed += OnBoardChanged;
         await RunAsync(async () =>
         {
-            _ref = await ReferenceLists.LoadAsync(References);
-            _rules = new DesignRules(DesignCatalog.From(await LoadDefinitionsAsync()));
+            var data = await DesignData.LoadAsync(References);
+            (_ref, _rules, _notice, _dataError) = (data.Ref, data.Rules, data.Notice, data.Error);
             _games = await Games.GetSummariesAsync();
             await LoadListAsync();
         });
+
+        if (OpenPlan is { } planId)
+        {
+            await OpenAsync(planId);
+        }
     }
+
+    /// <summary>A plan to open on arrival (library?plan=12), e.g. one the wizard just saved.</summary>
+    [SupplyParameterFromQuery(Name = "plan")] public long? OpenPlan { get; set; }
 
     private void OnBoardChanged() => _ = InvokeAsync(StateHasChanged);
 
@@ -461,51 +406,6 @@
         }
     }
 
-    private static readonly RefKind[] DesignKinds =
-    [
-        RefKind.Ethic, RefKind.Authority, RefKind.Civic, RefKind.Origin, RefKind.SpeciesTrait,
-        RefKind.TraditionTree, RefKind.Tradition, RefKind.AscensionPerk, RefKind.ScriptedTrigger,
-    ];
-
-    /// <summary>
-    /// The rules engine's definitions. Reference data from an older release (no scripted triggers, no
-    /// world-preference flags) makes the rules too lenient, so it's refreshed from the file this release
-    /// ships with first; if that fails, the page says why instead of quietly checking with old data.
-    /// </summary>
-    private async Task<IReadOnlyList<ReferenceItem>> LoadDefinitionsAsync()
-    {
-        var definitions = await References.GetDefinitionsAsync(DesignKinds);
-        if (IsCurrent(definitions))
-        {
-            return definitions;
-        }
-
-        try
-        {
-            var import = await References.ImportIfChangedAsync();
-            definitions = await References.GetDefinitionsAsync(DesignKinds);
-            _notice = import.Imported ? $"Updated the game's reference data in the database ({import.ItemCount:N0} items)." : null;
-        }
-        catch (Exception ex)
-        {
-            _dataError = $"The game's reference data in the database is from an older release, and updating it failed: {ex.Message} " +
-                "Until it's updated, the design checks miss things (world preferences, ascension paths).";
-            return definitions;
-        }
-
-        if (!IsCurrent(definitions))
-        {
-            _dataError = "The game's reference data in the database is still from an older release after updating it. " +
-                "Check the Reference page's import date, then restart the app.";
-        }
-
-        return definitions;
-    }
-
-    private static bool IsCurrent(IReadOnlyList<ReferenceItem> definitions) =>
-        definitions.Any(d => d.Kind == RefKind.ScriptedTrigger)
-        && definitions.Any(d => d.Kind == RefKind.SpeciesTrait && d.Details["preference"] is not null);
-
     private static string? CivicCost(int cost) => cost == 1 ? null : $"{cost} points";
 
     private string EthicLabel(string key) =>
@@ -518,25 +418,6 @@
     /// <summary>A KeyList or species changed: re-render, which re-runs the rules on the draft.</summary>
     private void Changed()
     {
-    }
-
-    /// <summary>A slot's tree changed: its traditions start in game order.</summary>
-    private void SetTree(TreeDraft tree, string? key)
-    {
-        tree.Tree = key ?? string.Empty;
-        tree.Picks.Clear();
-        tree.Picks.AddRange((_ref.TreePicks.GetValueOrDefault(tree.Tree) ?? []).Select(o => o.Key));
-    }
-
-    private static void Move<T>(List<T> list, int index, int by)
-    {
-        var to = index + by;
-        if (to < 0 || to >= list.Count)
-        {
-            return;
-        }
-
-        (list[index], list[to]) = (list[to], list[index]);
     }
 
     private async Task RunAsync(Func<Task> work)

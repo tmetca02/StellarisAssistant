@@ -1,0 +1,81 @@
+﻿@using StellarisAssistant.Rules.Design
+@* The empire's origin. Sits in the founder species section, between species class and world preference:
+   some origins set the world preference (Void Dwellers: habitats), so it's picked before the preference. *@
+
+@{
+    var origins = Rules.OriginOptions(Draft.ToDesign());
+}
+<label for="origin">Origin</label>
+<select id="origin" value="@Draft.Origin" @onchange="SetAsync">
+    <option value="">—</option>
+    @foreach (var item in origins.Where(o => !o.IsBlocked || o.Key == Draft.Origin))
+    {
+        <option value="@item.Key">@item.Name@(item.IsBlocked ? $" — {string.Join("; ", item.Reasons)}" : "")</option>
+    }
+</select>
+@if (Draft.Origin.Length > 0)
+{
+    <ItemInfoView Title="@Rules.Catalog.Name(Draft.Origin)" Info="Rules.Catalog.InfoOf(Draft.Origin)" />
+}
+@if (_decided is { } decided)
+{
+    <p class="hint" role="status">@decided</p>
+}
+<NotListed Options="origins.Where(o => o.Key != Draft.Origin).ToList()" What="origins" />
+
+@code {
+    [Parameter, EditorRequired] public PlanDraft Draft { get; set; } = default!;
+    [Parameter, EditorRequired] public DesignRules Rules { get; set; } = default!;
+
+    /// <summary>Raised after the origin changes, so the page re-runs the rules.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    /// <summary>What the last origin picked set by itself (ethics, authority), said once under the picker.</summary>
+    private string? _decided;
+
+    private async Task SetAsync(ChangeEventArgs e)
+    {
+        _decided = Apply(Draft, Rules, e.Value?.ToString() ?? string.Empty);
+        await OnChanged.InvokeAsync();
+    }
+
+    /// <summary>
+    /// Sets the origin and what it decides: a world preference it sets replaces the one picked, and the
+    /// ethics and authority are narrowed to what it allows (forced when only one fits).
+    /// Returns what changed besides the origin, in words, or null.
+    /// </summary>
+    public static string? Apply(PlanDraft draft, DesignRules rules, string origin)
+    {
+        draft.Origin = origin;
+        DropOverriddenPreference(draft, rules);
+        var before = (Ethics: draft.Ethics.ToList(), draft.Authority);
+        var (ethics, authority) = rules.FitToOrigin(draft.ToDesign());
+        draft.Ethics.Clear();
+        draft.Ethics.AddRange(ethics);
+        draft.Authority = authority ?? string.Empty;
+
+        var changes = new List<string>();
+        if (!before.Ethics.SequenceEqual(draft.Ethics))
+        {
+            changes.Add(draft.Ethics.Count == 0
+                ? "cleared the ethics, which didn't fit it"
+                : $"set the ethics to {string.Join(", ", draft.Ethics.Select(rules.Catalog.Name))}");
+        }
+
+        if (before.Authority != draft.Authority)
+        {
+            changes.Add(draft.Authority.Length == 0 ? "cleared the authority, which didn't fit it" : $"set the authority to {rules.Catalog.Name(draft.Authority)}");
+        }
+
+        return changes.Count == 0 ? null : $"{rules.Catalog.Name(origin)} {string.Join(" and ", changes)}.";
+    }
+
+    /// <summary>Removes the founder's picked world preference when the origin sets one.</summary>
+    public static void DropOverriddenPreference(PlanDraft draft, DesignRules rules)
+    {
+        if (rules.ForcedPreference(draft.ToDesign(), secondary: false) is { } forced)
+        {
+            draft.Species.Traits.RemoveAll(key => key != forced && rules.Catalog.Traits.TryGetValue(key, out var trait) && trait.IsPreference);
+        }
+    }
+}

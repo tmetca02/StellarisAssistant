@@ -23,6 +23,17 @@ public class DesignRulesTests
       ["planet_class"] = key.Replace("trait_", "").Replace("_preference", ""),
     });
 
+  // A machine preference: bound to planet classes rather than named after one, initial = no in the files.
+  private static ReferenceItem MachinePreference(string key, string name, bool pickable, params string[] classes) =>
+    Item(RefKind.SpeciesTrait, key, name, "initial = no", new JsonObject
+    {
+      ["cost"] = 0,
+      ["allowed_archetypes"] = new JsonArray("MACHINE", "ROBOT"),
+      ["preference"] = true,
+      ["pickable_preference"] = pickable,
+      ["planet_classes"] = new JsonArray(classes.Select(c => (JsonNode)c).ToArray()),
+    });
+
   private static ReferenceItem Trait(string key, string name, int cost, string definition = "", string[]? opposites = null, string[]? archetypes = null) =>
     Item(RefKind.SpeciesTrait, key, name, definition, new JsonObject
     {
@@ -65,6 +76,9 @@ public class DesignRulesTests
       """, new JsonObject { ["cost"] = 1.0 }),
     Item(RefKind.Civic, "civic_old", "Old", "", new JsonObject { ["cost"] = 1.0, ["playable"] = "no" }),
     Item(RefKind.Origin, "origin_default", "Prosperous Unification", "potential = { always = yes }"),
+    Item(RefKind.Origin, "origin_lost_makers", "Lost Makers", """
+      potential = { ethics = { value = ethic_gestalt_consciousness } authority = { value = auth_hive_mind } }
+      """),
     Item(RefKind.Origin, "origin_great_mosaic", "Great Mosaic", "modifier = { country_government_civic_points_add = 1 }"),
     Item(RefKind.Origin, "origin_syncretic_evolution", "Syncretic Evolution", """
       possible = { species_archetype = { NOT = { value = MACHINE } } civics = { NOR = { value = civic_hive_devouring_swarm } } }
@@ -87,6 +101,10 @@ public class DesignRulesTests
     Preference("trait_pc_ocean_preference", "Ocean Preference", pickable: true),
     Preference("trait_pc_ai_preference", "AI World Preference", pickable: false),
     Preference("trait_pc_habitat_preference", "Habitat Preference", pickable: false),
+    MachinePreference("trait_wet_planet_preference", "Wet Planet Preference", true, "pc_ocean", "pc_tropical", "pc_continental"),
+    MachinePreference("trait_cold_planet_preference", "Cold Planet Preference", true, "pc_tundra", "pc_arctic", "pc_alpine"),
+    MachinePreference("trait_volcanic_planet_preference", "Volcanic Preference", false, "pc_volcanic"),
+    MachinePreference("trait_machine_habitat_planet_preference", "Machine Habitat Preference", false, "pc_habitat"),
     Item(RefKind.Origin, "origin_void_dwellers", "Void Dwellers", "habitability_preference = pc_habitat"),
     Item(RefKind.ScriptedTrigger, "is_regular_empire", "is_regular_empire", "NOT = { has_ethic = ethic_gestalt_consciousness }"),
     Item(RefKind.ScriptedTrigger, "has_genetic_ascension", "has_genetic_ascension", "has_ascension_perk = ap_engineered_evolution"),
@@ -241,7 +259,59 @@ public class DesignRulesTests
     Assert.DoesNotContain(Rules.Validate(voidDwellers), i => i.Message.Contains("preference"));
     Assert.Contains(Rules.Validate(voidDwellers with { Species = new SpeciesDesign("X", "BIOLOGICAL", ["trait_pc_arctic_preference"]) }),
       i => i.Message.StartsWith("Void Dwellers sets the world preference to Habitat Preference"));
-    Assert.False(Rules.HasPreference(new SpeciesDesign("Bot", "MACHINE", [])));
+  }
+
+  [Fact]
+  public void An_origin_picked_before_ethics_and_authority_is_offered_and_then_decides_them()
+  {
+    // Ethics and authority still open: Lost Makers is offered, since Gestalt Consciousness and a Hive Mind would suit it.
+    Assert.Contains(Rules.OriginOptions(Design()), o => o.Key == "origin_lost_makers" && !o.IsBlocked);
+
+    // Picked, it forces the only ethics and authority that suit it.
+    var lost = Design(origin: "origin_lost_makers");
+    var (forcedEthics, forcedAuthority) = Rules.FitToOrigin(lost);
+    Assert.Equal(["ethic_gestalt_consciousness"], forcedEthics);
+    Assert.Equal("auth_hive_mind", forcedAuthority);
+
+    // Picks that can't suit it are cleared down to what it decides.
+    var (ethics, authority) = Rules.FitToOrigin(Design(["ethic_materialist"], "auth_democratic", origin: "origin_lost_makers"));
+    Assert.Equal(["ethic_gestalt_consciousness"], ethics);
+    Assert.Equal("auth_hive_mind", authority);
+
+    // Until then the pickers only offer what suits it.
+    var ethicOptions = Rules.EthicOptions(lost).ToDictionary(o => o.Key);
+    Assert.False(ethicOptions["ethic_gestalt_consciousness"].IsBlocked);
+    Assert.True(ethicOptions["ethic_materialist"].IsBlocked);
+    Assert.StartsWith("Lost Makers", ethicOptions["ethic_materialist"].Reasons[0]);
+    var democratic = Rules.AuthorityOptions(lost).Single(o => o.Key == "auth_democratic");
+    Assert.True(democratic.IsBlocked);
+    Assert.StartsWith("Lost Makers", democratic.Reasons[0]);
+
+    // An origin with no ethics or authority needs leaves them alone.
+    var (keptEthics, keptAuthority) = Rules.FitToOrigin(Design(["ethic_materialist"], "auth_democratic", origin: "origin_default"));
+    Assert.Equal(["ethic_materialist"], keptEthics);
+    Assert.Equal("auth_democratic", keptAuthority);
+
+    // With ethics and authority already set against it, it isn't offered.
+    Assert.DoesNotContain(Rules.OriginOptions(Design(["ethic_fanatic_materialist", "ethic_egalitarian"], "auth_democratic")), o => o.Key == "origin_lost_makers");
+  }
+
+  [Fact]
+  public void A_machine_picks_a_wet_dry_or_cold_world_preference()
+  {
+    var bot = Design(archetype: "MACHINE");
+    Assert.True(Rules.HasPreference(bot.Species));
+    Assert.Equal(["Cold Planet Preference", "Wet Planet Preference"], Rules.PreferenceOptions(bot, secondary: false).Select(o => o.Name));
+    Assert.Contains(Rules.Validate(bot), i => i.Message == "Pick a world preference.");
+    Assert.DoesNotContain(Rules.Validate(Design(archetype: "MACHINE", traits: ["trait_wet_planet_preference"])), i => i.Area == "Species" && i.Level == DesignIssueLevel.Error);
+
+    // Organic and machine preferences don't mix.
+    Assert.Contains(Rules.Validate(Design(archetype: "MACHINE", traits: ["trait_pc_ocean_preference"])), i => i.Message == "Ocean Preference isn't for machine species.");
+    Assert.Contains(Rules.Validate(Design(traits: ["trait_wet_planet_preference"])), i => i.Message == "Wet Planet Preference isn't for organic species.");
+
+    // An origin's planet class gives the machine version.
+    Assert.Equal("trait_machine_habitat_planet_preference", Rules.ForcedPreference(Design(archetype: "MACHINE", origin: "origin_void_dwellers"), secondary: false));
+    Assert.Equal("trait_pc_habitat_preference", Rules.ForcedPreference(Design(origin: "origin_void_dwellers"), secondary: false));
   }
 
   [Fact]

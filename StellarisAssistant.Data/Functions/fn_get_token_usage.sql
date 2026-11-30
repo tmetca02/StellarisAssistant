@@ -1,8 +1,9 @@
--- Tokens used by chat, per calendar month in the player's time zone, for the last p_months months
--- (this one included), across every game. GROUP BY ROLLUP (month, model) makes the per-model rows
--- and, for each month, a total row in the same pass; GROUPING(model) = 1 marks the totals (their
--- model is null because it was rolled up, not because it's unknown). The grand total ROLLUP also makes
--- is dropped by HAVING. Replies from before models were recorded show as "(not recorded)".
+-- Tokens used by the AI (chat replies and the wizard's suggestions), per calendar month in the
+-- player's time zone, for the last p_months months (this one included), across every game.
+-- GROUP BY ROLLUP (month, model) makes the per-model rows and, for each month, a total row, in one
+-- pass. GROUPING(model) = 1 marks the totals: their model is null because it was rolled up, not
+-- because it's unknown. ROLLUP's grand total over all months is dropped by HAVING. Replies from
+-- before models were recorded show as "(not recorded)".
 CREATE OR REPLACE FUNCTION fn_get_token_usage
 (
     p_months    integer DEFAULT 6,
@@ -20,17 +21,30 @@ RETURNS TABLE
 LANGUAGE sql
 STABLE
 AS $$
-    WITH replies AS
+    WITH since AS
     (
+        -- The first day of the earliest month, back in the player's time zone.
+        SELECT (date_trunc('month', now() AT TIME ZONE p_time_zone)
+                - make_interval(months => greatest(p_months, 1) - 1)) AT TIME ZONE p_time_zone AS at
+    ),
+    replies AS
+    (
+        -- Chat replies and the AI requests made outside chats (the wizard), one list: UNION ALL keeps
+        -- every row (UNION would drop two requests that happen to look alike).
         SELECT date_trunc('month', e.created_at AT TIME ZONE p_time_zone)::date AS month,
                coalesce(e.model, '(not recorded)') AS model,
                coalesce(e.input_tokens, 0) AS input_tokens,
                coalesce(e.output_tokens, 0) AS output_tokens
-        FROM chat_entries AS e
+        FROM chat_entries AS e, since
         WHERE (e.input_tokens IS NOT NULL OR e.output_tokens IS NOT NULL)
-          -- The first day of the earliest month, back in the player's time zone.
-          AND e.created_at >= (date_trunc('month', now() AT TIME ZONE p_time_zone)
-                               - make_interval(months => greatest(p_months, 1) - 1)) AT TIME ZONE p_time_zone
+          AND e.created_at >= since.at
+        UNION ALL
+        SELECT date_trunc('month', a.created_at AT TIME ZONE p_time_zone)::date,
+               coalesce(a.model, '(not recorded)'),
+               a.input_tokens,
+               a.output_tokens
+        FROM ai_requests AS a, since
+        WHERE a.created_at >= since.at
     )
     SELECT x.month,
            CASE WHEN GROUPING(x.model) = 1 THEN NULL ELSE x.model END,

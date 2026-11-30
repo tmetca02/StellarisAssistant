@@ -54,7 +54,12 @@ public sealed record TraitDef(
   IReadOnlyList<string> ForbiddenEthics,
   bool IsPreference = false,
   bool IsPickablePreference = false,
-  string? PlanetClass = null);
+  string? PlanetClass = null,
+  IReadOnlyList<string>? PlanetClasses = null)
+{
+  /// <summary>The planet classes a world preference is for: its own (trait_pc_X) or the ones it's bound to (machines).</summary>
+  public IReadOnlyList<string> PreferredClasses => PlanetClasses is { Count: > 0 } classes ? classes : PlanetClass is { } one ? [one] : [];
+}
 
 /// <summary>A tradition tree or ascension perk, with its potential (offered at all) and possible (can be taken) triggers.</summary>
 /// <param name="IsAscension">A tradition tree an ascension path unlocks (genetics, cybernetics...).</param>
@@ -183,7 +188,8 @@ public sealed class DesignCatalog
       Strings(item.Details["forbidden_ethics"]).ToList(),
       Bool(item.Details["preference"]),
       Bool(item.Details["pickable_preference"]),
-      (string?)item.Details["planet_class"]);
+      (string?)item.Details["planet_class"],
+      Strings(item.Details["planet_classes"]).ToList());
   }
 
   /// <summary>The first entry named <paramref name="key"/> that is a block, as ClausewitzJson entries.</summary>
