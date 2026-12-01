@@ -18,6 +18,9 @@ public sealed record SectorBoard
   /// <summary>The date the change figures compare against (the previous save), if there is one.</summary>
   public required string? ComparedWith { get; init; }
 
+  /// <summary>The date the trend figures compare against (about two in-game years back), if there's a save that old.</summary>
+  public string? TrendSince { get; init; }
+
   public required IReadOnlyList<EconomyLine> Economy { get; init; }
 
   /// <summary>
@@ -48,6 +51,9 @@ public sealed record SectorBoard
   public required IReadOnlyList<ThreatLine> Threats { get; init; }
   public required IReadOnlyList<DiplomacyLine> Diplomacy { get; init; }
   public required IReadOnlyList<SectorGroup> Sectors { get; init; }
+
+  /// <summary>Willpower ideologies; null when the galaxy has none (or Ideologies are off).</summary>
+  public IdeologyBoard? Ideology { get; init; }
   public required int Colonies { get; init; }
   public required long Pops { get; init; }
   public required IReadOnlyList<TimelineYear> Timeline { get; init; }
@@ -61,14 +67,44 @@ public sealed record SectorBoard
 /// <param name="RunwayMonths">With a negative net: months until the stockpile runs out.</param>
 /// <param name="Net">Monthly net, market orders included (as the game's resource tooltip shows it).</param>
 /// <param name="Market">The monthly market orders' part of <paramref name="Net"/> (0 without orders).</param>
-public sealed record EconomyLine(string Resource, string Label, double Stockpile, double Net, double? NetChange, double? RunwayMonths, double Market = 0);
+public sealed record EconomyLine(string Resource, string Label, double Stockpile, double Net, double? NetChange, double? RunwayMonths, double Market = 0)
+{
+  /// <summary>The monthly net now less the net at <see cref="SectorBoard.TrendSince"/>; null without a save that old.</summary>
+  public double? Trend { get; init; }
+}
 
 /// <summary>The recurring market orders, by resource: what's bought and sold each month, and the trade it costs or earns.</summary>
 public sealed record MarketSummary(IReadOnlyList<MarketOrder> Orders, double TradeEarned, double TradeSpent);
 
 public sealed record MarketOrder(string Resource, string Label, double Bought, double Sold);
 
-public sealed record ResearchLine(double Total, double? TotalChange, double Physics, double Society, double Engineering);
+public sealed record ResearchLine(double Total, double? TotalChange, double Physics, double Society, double Engineering)
+{
+  /// <summary>Total research now less the total at <see cref="SectorBoard.TrendSince"/>.</summary>
+  public double? TotalTrend { get; init; }
+}
+
+/// <summary>Which way a figure has moved over the trend period.</summary>
+public enum TrendDirection
+{
+  Falling,
+  Steady,
+  Rising,
+}
+
+public static class Trends
+{
+  /// <summary>
+  /// Rising or falling when the change is more than 5% of the larger of the two monthly figures (and at least
+  /// one point), so noise around zero or a big income's small wobble reads as steady.
+  /// </summary>
+  public static TrendDirection Direction(double now, double change)
+  {
+    var then = now - change;
+    var threshold = Math.Max(1, 0.05 * Math.Max(Math.Abs(now), Math.Abs(then)));
+    return change > threshold ? TrendDirection.Rising : change < -threshold ? TrendDirection.Falling : TrendDirection.Steady;
+  }
+}
 
 public sealed record MilitarySummary(
   int Fleets,

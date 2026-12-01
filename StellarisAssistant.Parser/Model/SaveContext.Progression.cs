@@ -206,6 +206,23 @@ public sealed partial class SaveContext
 
   // ---------------------------------------------------------------- Projects and espionage
 
+  /// <summary>Where a project is: its coordinate (type 2 is a planet) or its scope's planet or system.</summary>
+  private string ProjectLocation(ClausewitzNode project)
+  {
+    var coordinate = project.Get("coordinate");
+    var id = coordinate?.Str("id") ?? string.Empty;
+    var planetId = coordinate?.Str("type") == "2" && IsId(id) ? id
+      : project.Get("scope")?.Str("type") == "planet" ? project.Get("scope")!.Str("id")
+      : string.Empty;
+    if (planetId.Length > 0 && Save.Planet(planetId) is not null)
+    {
+      var where = PlanetName(planetId);
+      return SystemOfPlanet(planetId) is { Length: > 0 } system ? $"{where} ({SystemName(system)})" : where;
+    }
+
+    return IsId(id) && Save.System(id) is not null ? SystemName(id) : string.Empty;
+  }
+
   /// <summary>Special projects, event chains and the council agenda.</summary>
   public Projects GetProjects()
   {
@@ -234,7 +251,7 @@ public sealed partial class SaveContext
         }
 
         var daysLeft = project.Int("days_left");
-        return new SpecialProject(project.Str("id"), key, name, status, status == "in_progress" && daysLeft > 0 ? daysLeft : null);
+        return new SpecialProject(project.Str("id"), key, name, status, status == "in_progress" && daysLeft > 0 ? daysLeft : null, ProjectLocation(project));
       })
       .ToList();
 
@@ -246,7 +263,10 @@ public sealed partial class SaveContext
           .Where(c => !c.IsBlock)
           .GroupBy(c => LocalisationTable.Pretty(c.Key))
           .ToDictionary(g => g.Key, g => g.First().Value);
-        return new EventChain(key, Localisation.First(key + "_title", key), counters);
+        return new EventChain(key, Localisation.First(key + "_title", key), counters)
+        {
+          CounterKeys = (chain.Get("counter")?.Children ?? []).Where(c => !c.IsBlock).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.First().Value),
+        };
       })
       .ToList();
 

@@ -61,11 +61,14 @@ public sealed record Projects(
   string CouncilAgenda,
   double CouncilAgendaProgress);
 
-/// <summary>A special project. <see cref="DaysLeft"/> is set while it's in progress.</summary>
-public sealed record SpecialProject(string Id, string Key, string Name, string Status, long? DaysLeft);
+/// <summary>A special project. <see cref="DaysLeft"/> is set while it's in progress; <see cref="Location"/> is where it is.</summary>
+public sealed record SpecialProject(string Id, string Key, string Name, string Status, long? DaysLeft, string Location = "");
 
-/// <summary>An event chain with its counters (e.g. clues found).</summary>
-public sealed record EventChain(string Key, string Name, IReadOnlyDictionary<string, string> Counters);
+/// <summary>An event chain with its counters (e.g. clues found), by name; <see cref="CounterKeys"/> by the game's key.</summary>
+public sealed record EventChain(string Key, string Name, IReadOnlyDictionary<string, string> Counters)
+{
+  public IReadOnlyDictionary<string, string> CounterKeys { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>One of the player's spy networks.</summary>
 public sealed record SpyNetwork(string Target, double Level, string Spymaster, string Formed)

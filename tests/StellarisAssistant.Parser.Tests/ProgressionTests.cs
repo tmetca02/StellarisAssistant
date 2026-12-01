@@ -139,6 +139,7 @@ public class ProgressionTests
     Assert.Equal("available", projects.SpecialProjects[1].Status);
     Assert.Equal("The Zroni Mystery", projects.EventChains[0].Name);
     Assert.Equal("3", projects.EventChains[0].Counters["Clues"]);
+    Assert.Equal("3", projects.EventChains[0].CounterKeys["clues"]);
     Assert.Equal(0.4, projects.CouncilAgendaProgress);
   }
 

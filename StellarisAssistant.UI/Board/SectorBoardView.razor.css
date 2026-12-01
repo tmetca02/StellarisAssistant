@@ -52,7 +52,7 @@
     cursor: pointer;
 }
 .tab[aria-selected="true"] { color: #E6EAF2; border-bottom-color: #5EEAD4; }
-.alerts-tab .count {
+.alerts-tab .count, .count {
     display: inline-block;
     min-width: 18px;
     margin-left: 4px;
@@ -159,7 +159,7 @@
     border-bottom: 1px solid #24304A;
 }
 .sector.core .sector-head { background: #0F2E2B; border-bottom-color: #2B5D58; }
-.sector-head h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.sector-head h3, .sector-head h4 { margin: 0; font-size: 14px; font-weight: 600; }
 .sector-meta { flex-basis: 100%; font-size: 12px; color: #9AA6BF; }
 .core-tag { background: #062A26; border-color: #2B5D58; color: #99F6E4; }
 
@@ -192,3 +192,38 @@
 
 .market { margin: 8px 0 0; }
 .tag.fallen { background: #221A33; border-color: #4A3A6B; color: #C4B5FD; }
+
+/* Planets tab: one sub-tab per sector; the chosen sector's planets in as many columns as fit. */
+.planets-summary { margin: 10px 0 8px; }
+.subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.subtab {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    min-height: 34px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid #24304A;
+    background: #111829;
+    color: #C9D2E3;
+    font: inherit;
+    cursor: pointer;
+}
+.subtab:hover { background: #172036; }
+.subtab.core { border-color: #2B5D58; }
+.subtab.frontier { border-style: dashed; }
+.subtab[aria-selected="true"] { background: #10222A; border-color: #5EEAD4; color: #E6EAF2; }
+.subtab:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 1px; }
+.count.warn-count, .warn-count { margin-left: 2px; }
+.sector .planets {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    column-gap: 20px;
+}
+
+/* Economy trend: an arrow and the change over about two in-game years. */
+.trend-col { text-align: left; white-space: nowrap; }
+.trend { display: inline-flex; gap: 4px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.trend .small { font-size: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+.attention .link { padding: 0; margin-left: 8px; min-height: 0; }

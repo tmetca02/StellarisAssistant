@@ -1,5 +1,6 @@
 ﻿using StellarisAssistant.Parser.Clausewitz;
 using StellarisAssistant.Parser.Localisation;
+using StellarisAssistant.Parser.Saves;
 
 namespace StellarisAssistant.Parser.Model;
 
@@ -88,7 +89,7 @@ public sealed partial class SaveContext
       IsCapital = colonyId == PlayerCountry?.Str("capital"),
       Governor = Save.Leader(colony.Str("governor")) is { } governor ? RenderName(governor.Get("name")) : string.Empty,
       AscensionTier = colony.Int("ascension_tier"),
-      IsColonizing = IsColonizing(colony),
+      IsColonizing = IsColonizing(colony) || SettlesLater(planet?.Str("colonize_date")),
       Stability = colony.Float("stability"),
       Crime = colony.Float("crime"),
       Amenities = colony.Float("amenities"),
@@ -433,6 +434,16 @@ public sealed partial class SaveContext
     || new[] { "current_month_growth_data", "last_month_growth_data" }
       .SelectMany(key => KeyValuePairs(colony.Path(key, "current_month_growth_details")))
       .Any(p => p.Key.Value == "GROWTH_CAT_COLONIZATION");
+
+  /// <summary>
+  /// The planet's colonize_date is when colonization completes: until then it's still being settled, even
+  /// when its colony carries neither colonizing_species nor colonization growth (4.6 saves, seen for colonies
+  /// a couple of years out from completing).
+  /// </summary>
+  private bool SettlesLater(string? colonizeDate) =>
+    GameDate.TryParse(colonizeDate, out var completes)
+    && GameDate.TryParse(Save.Date, out var today)
+    && completes > today;
 
   /// <summary>The save's repeated <c>key=... value=...</c> lists, as pairs.</summary>
   private static List<(ClausewitzNode Key, ClausewitzNode Value)> KeyValuePairs(ClausewitzNode? block)

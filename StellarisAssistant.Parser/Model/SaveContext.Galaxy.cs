@@ -113,6 +113,8 @@ public sealed partial class SaveContext
       }
 
       var type = site.Str("type");
+      var digger = site.Str("last_excavator_country");
+      var digging = IsId(site.Str("excavator_fleet"));
       sites.Add(new ArchaeologySite(
         site.Key,
         type,
@@ -120,8 +122,13 @@ public sealed partial class SaveContext
         where,
         site.Str("difficulty"),
         doneByUs,
-        IsId(site.Str("excavator_fleet")),
-        site.Str("clues")));
+        digging,
+        site.Str("clues"))
+      {
+        Chapter = doneByUs > 0 ? 0 : (int)site.Int("index") + 1,
+        DaysLeft = digging ? site.Str("days_left") : string.Empty,
+        DugBy = digging && digger != me && IsId(digger) ? CountryName(digger) : string.Empty,
+      });
     }
 
     return sites;

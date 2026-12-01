@@ -7,6 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>StellarisAssistant.App</RootNamespace>
+    <!-- Per-monitor DPI awareness: sharp on monitors with different scales. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- The tablet server (Kestrel + Blazor Server) needs _framework/blazor.web.js. This brings the package
          that holds it (Microsoft.AspNetCore.App.Internal.Assets); the package only adds it to the static
          assets of Exe projects, not WinExe ones like this, so it's copied below instead. -->

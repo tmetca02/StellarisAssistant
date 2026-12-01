@@ -36,7 +36,9 @@ Console.WriteLine($"Stellaris {version} at {gameRoot}");
 var localisation = LocalisationTable.Load(gameRoot);
 Console.WriteLine($"  {localisation.Count:N0} localisation keys");
 
-var items = new ReferenceExtractor(new DefinitionReader(gameRoot), localisation).Extract().ToList();
+var reader = new DefinitionReader(gameRoot);
+var items = new ReferenceExtractor(reader, localisation).Extract().ToList();
+items.AddRange(new EventExtractor(gameRoot, reader, localisation).Extract());
 foreach (var group in items.GroupBy(i => i.Kind))
 {
   Console.WriteLine($"  {group.Count(),5} {group.Key}");

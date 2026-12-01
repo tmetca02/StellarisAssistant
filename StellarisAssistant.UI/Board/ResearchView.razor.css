@@ -1,5 +1,24 @@
 ﻿.research { display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
-.summary { margin: 0; }
+.summary { margin: 0; flex: 1 1 280px; }
+
+/* Show all, researched or not researched: a segmented switch beside the summary. */
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.show { display: inline-flex; border: 1px solid #24304A; border-radius: 999px; overflow: hidden; }
+.show-btn {
+    min-height: 32px;
+    padding: 4px 14px;
+    border: none;
+    background: #111829;
+    color: #9AA6BF;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+.show-btn + .show-btn { border-left: 1px solid #24304A; }
+.show-btn:hover { color: #E6EAF2; }
+.show-btn[aria-checked="true"] { background: #10222A; color: #E6EAF2; box-shadow: inset 0 -2px 0 #5EEAD4; }
+.show-btn:focus-visible { outline: 2px solid #5EEAD4; outline-offset: -2px; }
+.none { margin: 8px 0 0; }
 
 /* Three disciplines side by side when there's room, stacked on a narrow or portrait monitor. */
 .areas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }

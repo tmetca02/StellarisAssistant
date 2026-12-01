@@ -36,6 +36,10 @@ public class GameToolsTests
           relation={ country=4 communications=yes }
         }
         intel_manager={ intel={ { 3 { intel=35 } } { 4 { intel=12 } } } }
+        events={
+          special_project={ id=6 special_project="DIG_PROJECT" coordinate={ type=2 id=7 } }
+          event_chain={ event_chain="cybrex_chain" counter={ cybrex_artifacts=3 } }
+        }
       }
       3={ name={ key="Reyenne Alliance" literal=yes } type="default" military_power=1500
           relations_manager={ relation={ country=0 relation_current=-40 } } }
@@ -219,6 +223,41 @@ public class GameToolsTests
 
   // ---------------------------------------------------------------- Fakes
 
+  [Fact]
+  public async Task A_story_comes_whole_from_its_key_or_any_of_its_events()
+  {
+    var story = (await Tools().GetEventStoryAsync("precursor.2000"))!;
+
+    Assert.Equal("event_chain", story.Kind);
+    Assert.Equal("Precursors - The Cybrex", story.Name);
+    Assert.Contains("Goal: Cybrex Artifacts Recovered (counter cybrex_artifacts) up to 6", story.Goals);
+    Assert.Equal(["The Cybrex", "Kuur Homeworld"], story.Events.Select(e => e.Title));
+    Assert.Equal("Machines, linked.", story.Events[0].Text); // without the "Part of" lead
+    Assert.Equal("cybrex_chain", (await Tools().GetEventStoryAsync("cybrex_chain"))!.Key);
+    Assert.Null(await Tools().GetEventStoryAsync("nothing_here"));
+  }
+
+  [Fact]
+  public async Task Event_progress_sets_the_saves_chains_and_projects_against_the_game_data()
+  {
+    var progress = await Tools().GetEventProgressAsync();
+
+    var chain = Assert.Single(progress.EventChains);
+    Assert.Equal(["cybrex_artifacts: 3"], chain.Counters);
+    Assert.Equal(["Goal: Cybrex Artifacts Recovered (counter cybrex_artifacts) up to 6"], chain.Goals);
+
+    var project = Assert.Single(progress.SpecialProjects);
+    Assert.Equal("Sildor", project.Location);
+    Assert.Contains("Takes 180 days; needs a science ship, a scientist", project.Details);
+  }
+
+  [Fact]
+  public async Task Search_names_the_new_kinds_the_way_the_tools_take_them()
+  {
+    await Assert.ThrowsAsync<ArgumentException>(() => Tools().SearchReferenceAsync("cybrex", "precursor"));
+    Assert.NotEmpty(await Tools().SearchReferenceAsync("cybrex", "event_chain")); // parses; the fake returns its one trait
+  }
+
   private sealed class FakeRules : IAlertRuleService
   {
     public List<(long GameId, bool ForAllGames, AlertRuleDefinition Definition)> Proposed { get; } = [];
@@ -328,7 +367,21 @@ public class GameToolsTests
           new JsonObject { ["effects"] = new JsonArray("+10% Pop Growth Speed") }, 1),
       ]);
 
-    public Task<ReferenceItem?> GetAsync(RefKind kind, string key, CancellationToken cancellationToken = default) => Task.FromResult<ReferenceItem?>(null);
+    /// <summary>What GetAsync finds, by kind and key.</summary>
+    public Dictionary<(RefKind, string), ReferenceItem> Items { get; } = new()
+    {
+      [(RefKind.EventChain, "cybrex_chain")] = new(RefKind.EventChain, "cybrex_chain", "Precursors - The Cybrex", "A machine crusade.",
+        new JsonObject { ["effects"] = new JsonArray("Goal: Cybrex Artifacts Recovered (counter cybrex_artifacts) up to 6", "Event: The Cybrex"), ["events"] = new JsonArray("precursor.2000", "precursor.2001") }, null),
+      [(RefKind.Event, "precursor.2000")] = new(RefKind.Event, "precursor.2000", "The Cybrex", "Part of the event chain \"Precursors - The Cybrex\". Machines, linked.",
+        new JsonObject { ["story_kind"] = "EventChain", ["story_key"] = "cybrex_chain", ["effects"] = new JsonArray("Choice \"Interesting.\": leads to \"Kuur Homeworld\"") }, null),
+      [(RefKind.Event, "precursor.2001")] = new(RefKind.Event, "precursor.2001", "Kuur Homeworld", "Part of the event chain \"Precursors - The Cybrex\". Strip-mined.",
+        new JsonObject(), null),
+      [(RefKind.SpecialProject, "DIG_PROJECT")] = new(RefKind.SpecialProject, "DIG_PROJECT", "Dig at the Crater", "Excavate it.",
+        new JsonObject { ["effects"] = new JsonArray("Takes 180 days; needs a science ship, a scientist") }, null),
+    };
+
+    public Task<ReferenceItem?> GetAsync(RefKind kind, string key, CancellationToken cancellationToken = default) =>
+      Task.FromResult(Items.GetValueOrDefault((kind, key)));
 
     /// <summary>The last hybrid search: query, model, vector length.</summary>
     public (string Query, string? Model, int Dimensions)? LastHybrid { get; private set; }

@@ -1,0 +1,210 @@
+@using System.Globalization
+@* The Ideology tab: our ideology's Strength and what's ready (stage, momentum, tenets to codify), how it
+   spreads (Reach, Halls), and the other ideologies, those reaching into our borders first. *@
+
+<div class="ideology">
+    @if (Ideology.Ours is { } ours)
+    {
+        <div class="headline" role="status">
+            <div class="title">
+                <h3>@ours.Name</h3>
+                <span class="tag type">@ours.Type</span>
+                @if (ours.IsAuthority)
+                {
+                    <span class="tag authority">Ideological Authority</span>
+                }
+                else
+                {
+                    <span class="muted small">Authority: @ours.Authority</span>
+                }
+            </div>
+            <div class="figures">
+                <div class="figure">
+                    <span class="label">Ideological Strength</span>
+                    <strong>@Number(ours.Strength) <span class="muted small">/ @Number(ours.MaxStrength)</span></strong>
+                </div>
+                <div class="figure">
+                    <span class="label">Momentum</span>
+                    <strong class="@(ours.Momentum < 0 ? "neg" : ours.Momentum > 0 ? "pos" : "")">@Signed(ours.Momentum) <span class="muted small">a month</span></strong>
+                </div>
+                <div class="figure">
+                    <span class="label">Tenets ready to codify</span>
+                    <strong class="@(ours.TenetLevelsReady > 0 ? "ready" : "")">@ours.TenetLevelsReady</strong>
+                </div>
+                <div class="figure">
+                    <span class="label">Influence upkeep</span>
+                    <strong>@Signed(ours.InfluenceUpkeep) <span class="muted small">a month</span></strong>
+                </div>
+            </div>
+
+            <div class="stage">
+                <div class="stage-label small">
+                    @(ours.Stage > 0 ? $"Stage {ours.Stage}" : "Outside the stages") · @Number(ours.StageStart)–@Number(ours.StageEnd)
+                    @if (ours.MonthsToNextStage is double months)
+                    {
+                        <span class="muted"> · next stage in about @Months(months) at this rate</span>
+                    }
+                    else if (ours.Momentum < 0)
+                    {
+                        <span class="neg"> · falling: losing Strength risks penalties and an Ideological Revolt</span>
+                    }
+                </div>
+                <div class="bar" role="progressbar" aria-label="Progress through this stage"
+                     aria-valuemin="0" aria-valuemax="100" aria-valuenow="@((int)Math.Round(ours.StageProgress * 100))">
+                    <span style="width: @((ours.StageProgress * 100).ToString("0.#", CultureInfo.InvariantCulture))%"></span>
+                </div>
+            </div>
+
+            @if (Sparkline(ours.History) is { } points)
+            {
+                <svg class="spark" viewBox="0 0 300 40" preserveAspectRatio="none" role="img"
+                     aria-label="@($"Strength over the last {Math.Min(ours.History.Count, SparkMonths)} months")">
+                    <polyline points="@points" />
+                </svg>
+            }
+        </div>
+
+        <div class="columns">
+            <section class="col" aria-labelledby="ideo-reach-h">
+                <h3 id="ideo-reach-h">Reach · @ours.Systems systems</h3>
+                <p class="muted small">@ours.SystemsOurs inside our borders, @(ours.Systems - ours.SystemsOurs) outside</p>
+                @if (ours.ReachSources.Count > 0)
+                {
+                    <ul class="rows">
+                        @foreach (var source in ours.ReachSources)
+                        {
+                            <li><span>@source.Source</span><span class="num">@Number(source.Reach)</span></li>
+                        }
+                    </ul>
+                }
+                <dl class="pairs">
+                    <dt>Founded by</dt><dd>@ours.FoundedBy</dd>
+                    <dt>Adopted by</dt><dd>@string.Join(", ", ours.Adopters.DefaultIfEmpty("—"))</dd>
+                    <dt>Advocate</dt><dd>@string.Join(", ", ours.Advocates.DefaultIfEmpty("—"))</dd>
+                    <dt>Factions</dt><dd>@string.Join("; ", ours.Factions.DefaultIfEmpty("—"))</dd>
+                    @if (ours.CustodyCooldown.Length > 0)
+                    {
+                        <dt>Authority can change hands</dt><dd>after @ours.CustodyCooldown</dd>
+                    }
+                </dl>
+            </section>
+
+            <section class="col" aria-labelledby="ideo-tenets-h">
+                <h3 id="ideo-tenets-h">Tenets</h3>
+                @if (ours.Tenets.Count == 0)
+                {
+                    <p class="muted small">None codified yet.@(ours.TenetLevelsReady > 0 ? " One is ready: codify it in the game." : "")</p>
+                }
+                else
+                {
+                    <ul class="rows">
+                        @foreach (var tenet in ours.Tenets)
+                        {
+                            <li>
+                                <span>@tenet.Name</span>
+                                <span class="muted small">@tenet.Tier@(tenet.Cooldown.Length > 0 ? $" · reformulate after {tenet.Cooldown}" : "")</span>
+                            </li>
+                        }
+                    </ul>
+                }
+
+                <h3 class="sub-h">Galactic Halls</h3>
+                @if (ours.Halls.Count == 0)
+                {
+                    <p class="muted small">No Galactic Hall built.</p>
+                }
+                else
+                {
+                    <ul class="rows">
+                        @foreach (var hall in ours.Halls)
+                        {
+                            <li class="hall">
+                                <span>@hall.Planet <span class="muted small">· @hall.Tier · @hall.Ethic</span></span>
+                                @if (hall.RecentlyRelocated)
+                                {
+                                    <span class="tag">Recently relocated</span>
+                                }
+                                <span class="muted small chambers">@(hall.Chambers.Count == 0 ? "No Chambers" : string.Join(", ", hall.Chambers))</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </div>
+    }
+    else
+    {
+        <p class="muted">We haven't adopted an ideology.</p>
+    }
+
+    <section class="col" aria-labelledby="ideo-others-h">
+        <h3 id="ideo-others-h">Other ideologies · @Ideology.Others.Count</h3>
+        @if (Ideology.Others.Count == 0)
+        {
+            <p class="muted small">No other ideology in the galaxy yet.</p>
+        }
+        else
+        {
+            <table class="others">
+                <thead>
+                    <tr>
+                        <th scope="col">Ideology</th>
+                        <th scope="col">Authority</th>
+                        <th scope="col" class="num">Adopters</th>
+                        <th scope="col" class="num" title="Systems in its Reach, and how many of those are ours">Reach</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var other in Ideology.Others)
+                    {
+                        <tr>
+                            <th scope="row">@other.Name <span class="muted small">@other.Type</span></th>
+                            <td>@other.Authority</td>
+                            <td class="num">@other.Adopters</td>
+                            <td class="num">
+                                @other.Systems
+                                @if (other.SystemsInOurBorders > 0)
+                                {
+                                    <span class="tag warn" title="Systems of ours in its Reach">@other.SystemsInOurBorders ours</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IdeologyBoard Ideology { get; set; } = default!;
+
+    private const int SparkMonths = 60;
+
+    private static string Number(double value) =>
+        Math.Abs(value) >= 100 ? value.ToString("N0", CultureInfo.CurrentCulture) : value.ToString("0.#", CultureInfo.CurrentCulture);
+
+    private static string Signed(double value) => (value > 0 ? "+" : "") + value.ToString("0.##", CultureInfo.CurrentCulture);
+
+    private static string Months(double months) =>
+        months >= 24 ? $"{months / 12:0.#} years" : $"{Math.Ceiling(months):0} months";
+
+    /// <summary>The last five years of Strength as SVG points, scaled to the box; null with fewer than two months.</summary>
+    private static string? Sparkline(IReadOnlyList<double> history)
+    {
+        var values = history.TakeLast(SparkMonths).ToList();
+        if (values.Count < 2)
+        {
+            return null;
+        }
+
+        var (low, high) = (values.Min(), values.Max());
+        var span = high - low;
+        return string.Join(" ", values.Select((v, i) =>
+        {
+            var x = 300.0 * i / (values.Count - 1);
+            var y = span <= 0 ? 20 : 38 - 36 * (v - low) / span;
+            return $"{x.ToString("0.#", CultureInfo.InvariantCulture)},{y.ToString("0.#", CultureInfo.InvariantCulture)}";
+        }));
+    }
+}

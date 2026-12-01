@@ -8,6 +8,7 @@ namespace StellarisAssistant.Parser.Tests;
 public class PlanetTests
 {
   private const string Gamestate = """
+    date="2208.01.01"
     player={ { name="unnamed" country=0 } }
     country={ 0={
       name={ key="Borg Collective" literal=yes }
@@ -48,12 +49,16 @@ public class PlanetTests
         colonizing_species=60
         last_month_growth_data={ growth_and_size={ } current_month_growth_details={ } }
       }
+      24={ carrier={ reference=9 } last_month_growth_data={ growth_and_size={ } current_month_growth_details={ } } }
+      25={ carrier={ reference=10 } last_month_growth_data={ growth_and_size={ } current_month_growth_details={ } } }
     }
     planets={ planet={
       7={ name={ key="Unimatrix Prime" literal=yes } planet_class="pc_machine" planet_size=25 coordinate={ origin=3 }
           deposits={ 71 72 } build_queue=81
           timed_modifier={ items={ { modifier="planet_meditation_mind" days=100 } } } }
       8={ name={ key="Grid 7" literal=yes } planet_class="pc_habitat" planet_size=8 }
+      9={ name={ key="Navi Prime" literal=yes } planet_class="pc_continental" planet_size=15 colonize_date="2209.11.01" }
+      10={ name={ key="Old Colony" literal=yes } planet_class="pc_continental" planet_size=15 colonize_date="2201.03.01" }
     } }
     galactic_object={ 3={ name={ key="Kethis" literal=yes } } }
     leaders={ 900={ name={ key="Overseer" literal=yes } } }
@@ -172,6 +177,10 @@ public class PlanetTests
 
     // 4.6: colonizing_species is set until the colony completes, with empty growth details.
     Assert.True(Context().GetPlanet("23")!.IsColonizing);
+
+    // 4.6: neither marker, but the planet's colonize_date (when it completes) is still ahead.
+    Assert.True(Context().GetPlanet("24")!.IsColonizing);
+    Assert.False(Context().GetPlanet("25")!.IsColonizing);
   }
 
   [Fact]

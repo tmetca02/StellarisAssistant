@@ -47,7 +47,17 @@ public sealed record ArchaeologySite(
   string Difficulty,
   int StagesDoneByUs,
   bool IsBeingExcavated,
-  string Clues);
+  string Clues)
+{
+  /// <summary>The chapter being dug (1-based; 0 before the first dig).</summary>
+  public int Chapter { get; init; }
+
+  /// <summary>Days to the next roll while it's being dug.</summary>
+  public string DaysLeft { get; init; } = string.Empty;
+
+  /// <summary>The empire digging it now, when it isn't us.</summary>
+  public string DugBy { get; init; } = string.Empty;
+}
 
 /// <summary>An astral rift the player owns or can interact with.</summary>
 public sealed record AstralRift(string Id, string Name, string System, string Status, string Difficulty, string Clues, string DaysLeft);

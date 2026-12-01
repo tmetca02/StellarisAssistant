@@ -42,6 +42,7 @@
         <p class="attention" role="status">
             <strong>@_attention.Count planet @(_attention.Count == 1 ? "issue" : "issues"):</strong>
             @string.Join(" · ", _attention.Take(3).Select(f => $"{f.Planet}: {f.Text}"))@(_attention.Count > 3 ? " …" : "")
+            <button type="button" class="link" @onclick="ShowAttention">Show planets</button>
         </p>
     }
 
@@ -50,6 +51,25 @@
                 aria-controls="panel-overview" @onclick="() => _tab = Tab.Overview">Overview</button>
         <button type="button" role="tab" id="tab-research" class="tab" aria-selected="@(_tab == Tab.Research ? "true" : "false")"
                 aria-controls="panel-research" @onclick="() => _tab = Tab.Research">Research</button>
+        <button type="button" role="tab" id="tab-planets" class="tab" aria-selected="@(_tab == Tab.Planets ? "true" : "false")"
+                aria-controls="panel-planets" @onclick="() => _tab = Tab.Planets">
+            Planets
+            @if (_attention.Count > 0)
+            {
+                <span class="count warn-count" aria-label="@($"{_attention.Count} planet issues")">@_attention.Count</span>
+            }
+        </button>
+        @if (Board.Ideology is not null)
+        {
+            <button type="button" role="tab" id="tab-ideology" class="tab" aria-selected="@(_tab == Tab.Ideology ? "true" : "false")"
+                    aria-controls="panel-ideology" @onclick="() => _tab = Tab.Ideology">
+                Ideology
+                @if (Board.Ideology.Ours is { TenetLevelsReady: > 0 } ready)
+                {
+                    <span class="count" aria-label="@($"{ready.TenetLevelsReady} tenets ready to codify")">@ready.TenetLevelsReady</span>
+                }
+            </button>
+        }
         @if (Board.Plan is not null)
         {
             <button type="button" role="tab" id="tab-plan" class="tab" aria-selected="@(_tab == Tab.Plan ? "true" : "false")"
@@ -70,6 +90,12 @@
             @AlertsContent
         </div>
     }
+    else if (_tab == Tab.Ideology && Board.Ideology is { } ideology)
+    {
+        <div role="tabpanel" id="panel-ideology" aria-labelledby="tab-ideology">
+            <IdeologyView Ideology="ideology" />
+        </div>
+    }
     else if (_tab == Tab.Plan && Board.Plan is { } plan)
     {
         <div role="tabpanel" id="panel-plan" aria-labelledby="tab-plan">
@@ -78,12 +104,96 @@
     }
     else
 
-    @if (_tab == Tab.Research)
+    @if (_tab == Tab.Planets)
+    {
+        var sector = Board.Sectors.Count == 0 ? null : Board.Sectors[Math.Clamp(_sector, 0, Board.Sectors.Count - 1)];
+        <div role="tabpanel" id="panel-planets" aria-labelledby="tab-planets">
+            <p class="planets-summary muted small">@Board.Colonies @(Board.Colonies == 1 ? "colony" : "colonies") · @BoardBuilder.Compact(Board.Pops) pops · @Board.Sectors.Count @(Board.Sectors.Count == 1 ? "sector" : "sectors")</p>
+            @if (sector is null)
+            {
+                <p class="muted">No colonies yet.</p>
+            }
+            else
+            {
+                <div class="subtabs" role="tablist" aria-label="Sectors">
+                    @for (var i = 0; i < Board.Sectors.Count; i++)
+                    {
+                        var index = i;
+                        var each = Board.Sectors[index];
+                        <button type="button" role="tab" id="@($"sector-tab-{index}")" class="subtab @(each.IsCore ? "core" : each.IsFrontier ? "frontier" : "")"
+                                aria-selected="@(each == sector ? "true" : "false")" aria-controls="panel-sector" @onclick="() => _sector = index">
+                            @each.Name
+                            <span class="muted small">@each.Planets.Count</span>
+                            @if (each.PlanetsNeedingAttention > 0)
+                            {
+                                <span class="count warn-count" aria-label="@($"{each.PlanetsNeedingAttention} need attention")">@each.PlanetsNeedingAttention</span>
+                            }
+                        </button>
+                    }
+                </div>
+                <section class="sector @(sector.IsCore ? "core" : sector.IsFrontier ? "frontier" : "")" role="tabpanel" id="panel-sector"
+                         aria-labelledby="@($"sector-tab-{Math.Clamp(_sector, 0, Board.Sectors.Count - 1)}")">
+                    <header class="sector-head">
+                        <h3>@sector.Name</h3>
+                        @if (sector.IsCore)
+                        {
+                            <span class="tag core-tag">Core</span>
+                        }
+                        @if (sector.PlanetsNeedingAttention > 0)
+                        {
+                            <span class="tag warn">@sector.PlanetsNeedingAttention need attention</span>
+                        }
+                        <span class="sector-meta">
+                            @sector.Planets.Count @(sector.Planets.Count == 1 ? "planet" : "planets") · @BoardBuilder.Compact(sector.Pops) pops
+                            @if (!string.IsNullOrEmpty(sector.Governor))
+                            {
+                                <span> · Governor @sector.Governor</span>
+                            }
+                        </span>
+                    </header>
+            <ul class="planets">
+                @foreach (var planet in sector.Planets)
+                {
+                    <li class="planet">
+                        <div class="planet-main">
+                            <span class="name">@planet.Name</span>
+                            @if (planet.IsCapital)
+                            {
+                                <span class="tag">Capital</span>
+                            }
+                            <span class="muted small">@planet.Class @planet.Size · @BoardBuilder.Compact(planet.Pops) pops</span>
+                        </div>
+                        <div class="planet-stats small">
+                            <span>Stability <strong class="@(planet.Stability < 50 ? "neg" : "")">@planet.Stability.ToString("0")</strong></span>
+                            <span>Housing <strong class="@(planet.FreeHousing < 0 ? "neg" : "")">@BoardBuilder.Signed(planet.FreeHousing)</strong></span>
+                            <span>Vacant jobs <strong>@BoardBuilder.Compact(planet.VacantJobs)</strong></span>
+                            @if (planet.IdlePops >= 1)
+                            {
+                                <span title="Pops in the fallback job: there's no other job for them">@planet.IdleJob <strong class="@(planet.HasManyIdle ? "neg" : "")">@BoardBuilder.Compact(planet.IdlePops)</strong></span>
+                            }
+                        </div>
+                        @if (planet.Flags.Count > 0)
+                        {
+                            <div class="flags">
+                                @foreach (var flag in planet.Flags)
+                                {
+                                    <span class="tag @FlagClass(flag.Severity)">@flag.Text</span>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+                </section>
+            }
+        </div>
+    }
+    else if (_tab == Tab.Research)
     {
         <div role="tabpanel" id="panel-research" aria-labelledby="tab-research">
             @if (Board.ResearchProgress is { } progress)
             {
-                <ResearchView Progress="progress" />
+                <ResearchView Progress="progress" @bind-Filter="_techFilter" />
             }
             else
             {
@@ -106,7 +216,8 @@
                         {
                             <th scope="col" class="num" title="Monthly market orders, already counted in Net">Market</th>
                         }
-                        <th scope="col" class="num">Change</th>
+                        <th scope="col" class="num" title="@ChangeTitle">Change</th>
+                        <th scope="col" class="trend-col" title="@TrendTitle">Trend</th>
                         <th scope="col" class="num">Stored</th>
                     </tr>
                 </thead>
@@ -121,6 +232,7 @@
                                 <td class="num @(line.Market == 0 ? "muted" : Tone(line.Market))">@(line.Market == 0 ? "–" : BoardBuilder.Signed(line.Market))</td>
                             }
                             <td class="num muted">@(line.NetChange is double c ? BoardBuilder.Signed(c) : "–")</td>
+                            <td class="trend-col">@TrendCell(line.Net, line.Trend)</td>
                             <td class="num">
                                 @BoardBuilder.Compact(line.Stockpile)
                                 @if (line.RunwayMonths is double runway)
@@ -133,12 +245,13 @@
                 </tbody>
                 <tbody>
                     <tr class="group">
-                        <th scope="rowgroup" colspan="@(HasMarket ? 5 : 4)">
+                        <th scope="rowgroup" colspan="@(HasMarket ? 6 : 5)">
                             Research · @BoardBuilder.Compact(Board.Research.Total) a month
                             @if (Board.Research.TotalChange is double rc)
                             {
                                 <span class="delta @Tone(rc)">@BoardBuilder.Signed(rc)</span>
                             }
+                            @TrendCell(Board.Research.Total, Board.Research.TotalTrend)
                         </th>
                     </tr>
                     @foreach (var line in Board.ResearchEconomy)
@@ -151,6 +264,7 @@
                                 <td class="num muted">–</td>
                             }
                             <td class="num muted">@(line.NetChange is double c ? BoardBuilder.Signed(c) : "–")</td>
+                            <td class="trend-col">@TrendCell(line.Net, line.Trend)</td>
                             <td class="num">@BoardBuilder.Compact(line.Stockpile)</td>
                         </tr>
                     }
@@ -294,67 +408,6 @@
             }
         </section>
 
-        <section class="panel wide" aria-labelledby="planets-h">
-            <h3 id="planets-h">Planets · @Board.Colonies colonies · @BoardBuilder.Compact(Board.Pops) pops</h3>
-            <div class="sectors">
-                @foreach (var sector in Board.Sectors)
-                {
-                    <section class="sector @(sector.IsCore ? "core" : sector.IsFrontier ? "frontier" : "")" aria-label="@sector.Name">
-                        <header class="sector-head">
-                            <h4>@sector.Name</h4>
-                            @if (sector.IsCore)
-                            {
-                                <span class="tag core-tag">Core</span>
-                            }
-                            @if (sector.PlanetsNeedingAttention > 0)
-                            {
-                                <span class="tag warn">@sector.PlanetsNeedingAttention need attention</span>
-                            }
-                            <span class="sector-meta">
-                                @sector.Planets.Count @(sector.Planets.Count == 1 ? "planet" : "planets") · @BoardBuilder.Compact(sector.Pops) pops
-                                @if (!string.IsNullOrEmpty(sector.Governor))
-                                {
-                                    <span> · Governor @sector.Governor</span>
-                                }
-                            </span>
-                        </header>
-                        <ul class="planets">
-                            @foreach (var planet in sector.Planets)
-                            {
-                                <li class="planet">
-                                    <div class="planet-main">
-                                        <span class="name">@planet.Name</span>
-                                        @if (planet.IsCapital)
-                                        {
-                                            <span class="tag">Capital</span>
-                                        }
-                                        <span class="muted small">@planet.Class @planet.Size · @BoardBuilder.Compact(planet.Pops) pops</span>
-                                    </div>
-                                    <div class="planet-stats small">
-                                        <span>Stability <strong class="@(planet.Stability < 50 ? "neg" : "")">@planet.Stability.ToString("0")</strong></span>
-                                        <span>Housing <strong class="@(planet.FreeHousing < 0 ? "neg" : "")">@BoardBuilder.Signed(planet.FreeHousing)</strong></span>
-                                        <span>Vacant jobs <strong>@BoardBuilder.Compact(planet.VacantJobs)</strong></span>
-                                        @if (planet.IdlePops >= 1)
-                                        {
-                                            <span title="Pops in the fallback job: there's no other job for them">@planet.IdleJob <strong class="@(planet.HasManyIdle ? "neg" : "")">@BoardBuilder.Compact(planet.IdlePops)</strong></span>
-                                        }
-                                    </div>
-                                    @if (planet.Flags.Count > 0)
-                                    {
-                                        <div class="flags">
-                                            @foreach (var flag in planet.Flags)
-                                            {
-                                                <span class="tag @FlagClass(flag.Severity)">@flag.Text</span>
-                                            }
-                                        </div>
-                                    }
-                                </li>
-                            }
-                        </ul>
-                    </section>
-                }
-            </div>
-        </section>
     </div>
     </div>
     }
@@ -397,10 +450,55 @@
     private bool _showAllDiplomacy;
     private Tab _tab = Tab.Overview;
 
+    /// <summary>The Research tab's show switch, kept here so it survives switching tabs.</summary>
+    private TechFilter _techFilter;
+
+    /// <summary>The sector shown on the Planets tab, by position in <see cref="SectorBoard.Sectors"/>.</summary>
+    private int _sector;
+
+    /// <summary>The banner's "Show planets": the Planets tab, at the first sector with a planet needing attention.</summary>
+    private void ShowAttention()
+    {
+        _tab = Tab.Planets;
+        var first = Board.Sectors.ToList().FindIndex(s => s.PlanetsNeedingAttention > 0);
+        _sector = first >= 0 ? first : 0;
+    }
+
+    private string ChangeTitle => Board.ComparedWith is { } since ? $"Monthly net now, less the net at the previous save ({since})" : "No earlier save to compare with";
+
+    private string TrendTitle => Board.TrendSince is { } since
+        ? $"Monthly net now against {since}, about {BoardBuilder.TrendYears} in-game years back"
+        : $"Needs a save at least a year back";
+
+    /// <summary>An arrow for the trend, with the change beside it; a dash without a save old enough.</summary>
+    private RenderFragment TrendCell(double now, double? change) => __builder =>
+    {
+        if (change is not double c)
+        {
+            <span class="muted">–</span>
+            return;
+        }
+
+        var direction = Trends.Direction(now, c);
+        var (arrow, tone, words) = direction switch
+        {
+            TrendDirection.Rising => ("▲", "pos", "rising"),
+            TrendDirection.Falling => ("▼", "neg", "falling"),
+            _ => ("▬", "muted", "steady"),
+        };
+        <span class="trend @tone" title="@($"{words}: {BoardBuilder.Signed(c)} a month since {Board.TrendSince}")">
+            <span aria-hidden="true">@arrow</span>
+            <span class="sr-only">@words</span>
+            <span class="small">@BoardBuilder.Signed(c)</span>
+        </span>
+    };
+
     private enum Tab
     {
         Overview,
         Research,
+        Planets,
+        Ideology,
         Plan,
         Alerts,
     }
@@ -446,7 +544,7 @@
         }
 
         // Everything reviewed: the tab goes away, and the board shows the overview. Likewise when the plan is unlinked.
-        if ((_tab == Tab.Alerts && !HasAlertsTab) || (_tab == Tab.Plan && Board.Plan is null))
+        if ((_tab == Tab.Alerts && !HasAlertsTab) || (_tab == Tab.Plan && Board.Plan is null) || (_tab == Tab.Ideology && Board.Ideology is null))
         {
             _tab = Tab.Overview;
         }

@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using StellarisAssistant.Board;
 using StellarisAssistant.Core;
@@ -196,10 +197,10 @@ public sealed class GameTools(
       .ToList();
   }
 
-  [Description("Searches the game's reference data (Stellaris 4.6 species traits, civics, origins, ethics, authorities and technologies) by name, description or key, and returns each match's description and in-game effects.")]
+  [Description("Searches the game's reference data (Stellaris 4.6 species traits, civics, origins, ethics, authorities, technologies, traditions and ascension perks, and the game's stories: event chains such as the Precursors, special projects, archaeology sites, astral rifts and their events) by name, description or key, and returns each match's description and in-game effects. For an event or story, the effects list its goals, steps and choices with what each leads to; use get_event_story for the whole story in order.")]
   public async Task<IReadOnlyList<ReferenceSummary>> SearchReferenceAsync(
     [Description("Words to search for, e.g. \"rapid breeders\" or \"mineral output\".")] string query,
-    [Description("Only one kind: species_trait, civic, origin, ethic, authority or technology. Omit for all.")] string? kind = null,
+    [Description("Only one kind: species_trait, civic, origin, ethic, authority, technology, tradition_tree, tradition, ascension_perk, event_chain, special_project, archaeology_site, astral_rift or event. Omit for all.")] string? kind = null,
     [Description("How many results, 1 to 15.")] int limit = 8,
     CancellationToken cancellationToken = default)
   {
@@ -208,7 +209,7 @@ public sealed class GameTools(
     {
       refKind = Enum.TryParse<RefKind>(kind.Replace("_", string.Empty, StringComparison.Ordinal), ignoreCase: true, out var parsed)
         ? parsed
-        : throw new ArgumentException($"Unknown kind '{kind}'. Use species_trait, civic, origin, ethic, authority or technology.");
+        : throw new ArgumentException($"Unknown kind '{kind}'. Use species_trait, civic, origin, ethic, authority, technology, tradition_tree, tradition, ascension_perk, event_chain, special_project, archaeology_site, astral_rift or event.");
     }
 
     var count = Math.Clamp(limit, 1, 15);
@@ -218,7 +219,7 @@ public sealed class GameTools(
         KindName(r.Kind),
         r.Key,
         r.Name,
-        r.Description.Length <= 400 ? r.Description : r.Description[..397] + "...",
+        Shorten(r.Description, IsStory(r.Kind) ? 900 : 400),
         r.Details["effects"] is JsonArray effects ? effects.Select(e => (string?)e).OfType<string>().ToList() : []))
       .ToList();
   }
@@ -429,11 +430,118 @@ public sealed class GameTools(
     : neighbor.Type.Contains("marauder", StringComparison.Ordinal) ? "marauders"
     : "empire";
 
-  private static string KindName(RefKind kind) => kind switch
+  /// <summary>"SpeciesTrait" → "species_trait", the names the tools take.</summary>
+  private static string KindName(RefKind kind) =>
+    string.Concat(kind.ToString().Select((c, i) => i > 0 && char.IsUpper(c) ? "_" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
+
+  private static readonly RefKind[] StoryKinds = [RefKind.EventChain, RefKind.SpecialProject, RefKind.ArchaeologySite, RefKind.AstralRift];
+
+  private static bool IsStory(RefKind kind) => kind == RefKind.Event || StoryKinds.Contains(kind);
+
+  private static string Shorten(string text, int max) => text.Length <= max ? text : text[..(max - 3)] + "...";
+
+  private const int MaxStoryEvents = 40;
+
+  [Description("One of the game's stories in full: an event chain (e.g. cybrex_chain), special project, archaeology site or astral rift, with its goals and every event in order (title, text, and each choice with what it leads to). Give the key from search_reference, or an event's key to get the story it belongs to.")]
+  public async Task<EventStory?> GetEventStoryAsync(
+    [Description("The story's or an event's key, e.g. \"cybrex_chain\", \"zroni_digsite_1\" or \"precursor.5\".")] string key,
+    CancellationToken cancellationToken = default)
   {
-    RefKind.SpeciesTrait => "species_trait",
-    _ => kind.ToString().ToLowerInvariant(),
-  };
+    key = key.Trim();
+    ReferenceItem? story = null;
+    if (await references.GetAsync(RefKind.Event, key, cancellationToken) is { } asked
+        && (string?)asked.Details["story_key"] is { } storyKey
+        && Enum.TryParse<RefKind>((string?)asked.Details["story_kind"], out var storyKind))
+    {
+      story = await references.GetAsync(storyKind, storyKey, cancellationToken);
+    }
+
+    foreach (var kind in StoryKinds)
+    {
+      story ??= await references.GetAsync(kind, key, cancellationToken);
+    }
+
+    if (story is null)
+    {
+      return null;
+    }
+
+    var steps = new List<EventStep>();
+    var ids = story.Details["events"] is JsonArray events ? events.Select(e => (string?)e).OfType<string>().ToList() : [];
+    foreach (var id in ids.Take(MaxStoryEvents))
+    {
+      if (await references.GetAsync(RefKind.Event, id, cancellationToken) is { } step)
+      {
+        steps.Add(new EventStep(id, step.Name, Shorten(StoryText(step.Description), 1200), Effects(step)));
+      }
+    }
+
+    return new EventStory(KindName(story.Kind), story.Key, story.Name, story.Description, Effects(story), steps, ids.Count > MaxStoryEvents ? ids.Count - MaxStoryEvents : 0);
+  }
+
+  [Description("What the player is in the middle of, from the latest save: event chains under way with their counters against each chain's goal, special projects (where, what they need, how long, what finishing leads to), archaeology sites surveyed or being dug (chapter, clues, who's digging), astral rifts, and situations. Use get_event_story with a key for the whole story.")]
+  public async Task<EventProgress> GetEventProgressAsync(CancellationToken cancellationToken = default)
+  {
+    var current = await snapshots.GetCurrentStateAsync(gameId, cancellationToken)
+      ?? throw new InvalidOperationException("No save of this game has been stored yet.");
+    var state = current.State;
+    var projects = state["projects"]?.Deserialize<Parser.Model.Projects>(StateJson.Options);
+    var sites = Keyed<Parser.Model.ArchaeologySite>(state, "archaeology_sites");
+    var rifts = Keyed<Parser.Model.AstralRift>(state, "astral_rifts");
+    var situations = Keyed<Parser.Model.Situation>(state, "situations");
+
+    var chains = new List<ChainProgress>();
+    foreach (var chain in projects?.EventChains ?? [])
+    {
+      var known = await references.GetAsync(RefKind.EventChain, chain.Key, cancellationToken);
+      var counters = (chain.CounterKeys.Count > 0 ? chain.CounterKeys : chain.Counters).Select(c => $"{c.Key}: {c.Value}").ToList();
+      chains.Add(new ChainProgress(chain.Key, chain.Name, counters, known is null ? [] : Effects(known).Where(e => e.StartsWith("Goal:", StringComparison.Ordinal)).ToList(),
+        known is null ? null : Shorten(known.Description, 400)));
+    }
+
+    var specialProjects = new List<ProjectProgress>();
+    foreach (var project in projects?.SpecialProjects ?? [])
+    {
+      var known = project.Key.Length > 0 ? await references.GetAsync(RefKind.SpecialProject, project.Key, cancellationToken) : null;
+      specialProjects.Add(new ProjectProgress(project.Key, project.Name, project.Status, project.DaysLeft, project.Location,
+        known is null ? [] : Effects(known), known is null ? null : Shorten(known.Description, 300)));
+    }
+
+    var digs = new List<SiteProgress>();
+    foreach (var site in sites)
+    {
+      var known = await references.GetAsync(RefKind.ArchaeologySite, site.Type, cancellationToken);
+      var chapters = known?.Details["chapters"] is JsonValue value && value.TryGetValue<int>(out var total) ? total : (int?)null;
+      var status = site.StagesDoneByUs > 0 ? "finished by us"
+        : site.DugBy.Length > 0 ? $"being dug by {site.DugBy}"
+        : site.IsBeingExcavated ? "we're digging"
+        : site.Chapter > 1 ? "paused" : "not started";
+      digs.Add(new SiteProgress(site.Type, site.Name, site.Location, status, site.Chapter, chapters, site.Clues, site.DaysLeft, site.Difficulty,
+        known is null ? null : Shorten(known.Description, 300)));
+    }
+
+    return new EventProgress(
+      chains,
+      specialProjects,
+      digs.OrderBy(d => d.Status == "finished by us").ThenBy(d => d.Name, StringComparer.CurrentCulture).ToList(),
+      rifts.Select(r => $"{r.Name} in {r.System}: {r.Status}{(r.DaysLeft.Length > 0 ? $", {r.DaysLeft} days left" : "")}").ToList(),
+      situations.Select(s => $"{s.Name}: {s.Stage}, {Math.Round(s.Progress, 1)} progress ({(s.LastMonthProgress >= 0 ? "+" : "")}{Math.Round(s.LastMonthProgress, 1)} last month){(s.Approach.Length > 0 ? $", approach {s.Approach}" : "")}").ToList());
+  }
+
+  private static List<T> Keyed<T>(JsonObject state, string section) =>
+    state[section] is JsonObject node
+      ? (node.Deserialize<Dictionary<string, T>>(StateJson.Options) ?? []).Values.ToList()
+      : [];
+
+  /// <summary>An event's text without the "Part of ..." lead the search index carries.</summary>
+  private static string StoryText(string description)
+  {
+    var end = description.StartsWith("Part of ", StringComparison.Ordinal) ? description.IndexOf("\". ", StringComparison.Ordinal) : -1;
+    return end > 0 ? description[(end + 3)..] : description;
+  }
+
+  private static IReadOnlyList<string> Effects(ReferenceItem item) =>
+    item.Details["effects"] is JsonArray effects ? effects.Select(e => (string?)e).OfType<string>().ToList() : [];
 
   private static double Round(double value) => Math.Round(value, Math.Abs(value) >= 100 ? 0 : 1);
 }
@@ -503,6 +611,28 @@ public sealed record MetricPoint(string Date, double Value);
 public sealed record AlertSummary(string Severity, string Status, string Title, string Detail, string Since, string? ResolvedAt);
 
 public sealed record ReferenceSummary(string Kind, string Key, string Name, string Description, IReadOnlyList<string> Effects);
+
+/// <summary>What the player is in the middle of: chains, projects, digs, rifts and situations.</summary>
+public sealed record EventProgress(
+  IReadOnlyList<ChainProgress> EventChains,
+  IReadOnlyList<ProjectProgress> SpecialProjects,
+  IReadOnlyList<SiteProgress> ArchaeologySites,
+  IReadOnlyList<string> AstralRifts,
+  IReadOnlyList<string> Situations);
+
+/// <summary>An event chain under way: its counters now ("cybrex_artifacts: 3") and its goals ("... up to 6").</summary>
+public sealed record ChainProgress(string Key, string Name, IReadOnlyList<string> Counters, IReadOnlyList<string> Goals, string? About);
+
+/// <summary>A special project: where, its status, and what the game data says it takes and leads to.</summary>
+public sealed record ProjectProgress(string Key, string Name, string Status, long? DaysLeft, string Location, IReadOnlyList<string> Details, string? About);
+
+/// <summary>An archaeology site: which chapter of how many, clues, and who's digging.</summary>
+public sealed record SiteProgress(string Key, string Name, string Location, string Status, int Chapter, int? Chapters, string Clues, string DaysLeft, string Difficulty, string? About);
+
+/// <summary>A story and its events in order. <paramref name="MoreEvents"/> counts events left out for length.</summary>
+public sealed record EventStory(string Kind, string Key, string Name, string Description, IReadOnlyList<string> Goals, IReadOnlyList<EventStep> Events, int MoreEvents);
+
+public sealed record EventStep(string Key, string Title, string Text, IReadOnlyList<string> Choices);
 
 public sealed record ResearchStatus(int Researched, IReadOnlyList<ResearchAreaSummary> Areas, TierListing? Listing);
 

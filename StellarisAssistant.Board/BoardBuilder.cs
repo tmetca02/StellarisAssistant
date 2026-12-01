@@ -49,8 +49,11 @@ public static class BoardBuilder
     var neighbors = ReadKeyed<Neighbor>(state, "neighbors").Values.ToList();
     var known = IntelFilter.Apply(neighbors);
     var deficits = Read<DeficitReport>(state, "deficits");
+    var ideologies = ReadKeyed<Ideology>(state, "ideologies");
+    var ideologyState = Read<IdeologyState>(state, "ideology_state");
 
     var previous = metrics.LastOrDefault(m => string.CompareOrdinal(m.GameDate, date) < 0);
+    var trendBase = TrendBase(metrics, date);
     var ourPower = fleets.Where(f => f.IsMilitary).Sum(f => f.MilitaryPower);
 
     return new SectorBoard
@@ -60,18 +63,20 @@ public static class BoardBuilder
       GameDate = date,
       IsHistorical = isHistorical,
       ComparedWith = previous?.GameDate,
-      Economy = BuildEconomy(budget, previous),
+      TrendSince = trendBase?.GameDate,
+      Economy = BuildEconomy(budget, previous, trendBase),
       StrategicResources = BuildStrategic(budget),
       Market = BuildMarket(budget),
       DeficitCharge = deficits?.EstimatedCharge ?? 0,
       GameDeficitCharge = deficits?.GameCharge,
-      Research = BuildResearch(research, previous),
-      ResearchEconomy = BuildResearchEconomy(research, previous),
+      Research = BuildResearch(research, previous, trendBase),
+      ResearchEconomy = BuildResearchEconomy(research, previous, trendBase),
       ResearchProgress = technologies is { Count: > 0 } ? BuildResearchProgress(research, technologies) : null,
       Military = BuildMilitary(state, empire, fleets, ourPower, previous),
       Threats = BuildThreats(known, ourPower),
       Diplomacy = BuildDiplomacy(neighbors),
       Sectors = BuildSectors(state, planets, deficits),
+      Ideology = BuildIdeology(ideologies, ideologyState, empire),
       Colonies = planets.Count,
       Pops = empire?.Pops ?? planets.Values.Sum(p => p.Pops),
       Timeline = BuildTimeline(metrics, date, storedDates),
@@ -80,9 +85,94 @@ public static class BoardBuilder
 
   // ---------------------------------------------------------------- Sections
 
-  private static List<EconomyLine> BuildEconomy(Budget? budget, SnapshotMetrics? previous) =>
+  /// <summary>Our ideology (when we've adopted one) and the others, those reaching into our borders first.</summary>
+  private static IdeologyBoard? BuildIdeology(Dictionary<string, Ideology> ideologies, IdeologyState? progress, Empire? empire)
+  {
+    if (ideologies.Count == 0)
+    {
+      return null;
+    }
+
+    OurIdeology? ours = null;
+    if (progress is not null && ideologies.TryGetValue(progress.IdeologyId, out var adopted))
+    {
+      ours = new OurIdeology
+      {
+        Name = adopted.Name,
+        Type = Words(adopted.Type),
+        FoundedBy = adopted.Origin,
+        Authority = adopted.Authority,
+        IsAuthority = empire is not null && adopted.AuthorityId == empire.Id,
+        CustodyCooldown = adopted.CustodyCooldown,
+        Strength = progress.Strength,
+        MaxStrength = progress.MaxStrength,
+        Stage = progress.Stage,
+        StageStart = progress.StageStart,
+        StageEnd = progress.StageEnd,
+        Momentum = progress.Momentum,
+        MonthsToNextStage = progress.MonthsToNextStage,
+        TenetLevelsReady = progress.PendingTenetLevels,
+        InfluenceUpkeep = progress.InfluenceUpkeep,
+        History = progress.History,
+        Adopters = adopted.Adopters,
+        Advocates = adopted.Advocates,
+        Factions = adopted.Factions.Select(f => $"{f.Key}: {f.Value}").ToList(),
+        Systems = adopted.Systems,
+        SystemsOurs = adopted.SystemsOurs,
+        ReachSources = adopted.Emitters.Select(e => new ReachSource(e.Source, e.Reach)).ToList(),
+        Tenets = adopted.Tenets.Select(t => new TenetLine(t.Name, t.Tier, t.Cooldown)).ToList(),
+        Halls = adopted.Halls.Select(h => new HallLine(h.Planet, h.Tier, Words(h.Ethic), h.Chambers, h.RecentlyRelocated)).ToList(),
+      };
+    }
+
+    var others = ideologies.Values
+      .Where(i => i.Id != progress?.IdeologyId)
+      .Select(i => new OtherIdeology(i.Name, Words(i.Type), i.Authority, i.Origin, i.Adopters.Count, i.Systems, i.SystemsOurs,
+        empire is not null && i.AdopterIds.Contains(empire.Id)))
+      .OrderByDescending(i => i.SystemsInOurBorders)
+      .ThenByDescending(i => i.Systems)
+      .ThenBy(i => i.Name, StringComparer.CurrentCulture)
+      .ToList();
+
+    return new IdeologyBoard(ours, others);
+  }
+
+  /// <summary>"fanatic_spiritualist" → "Fanatic spiritualist".</summary>
+  private static string Words(string key)
+  {
+    var text = key.Replace("ethic_", string.Empty).Replace('_', ' ').Trim();
+    return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+  }
+
+  /// <summary>Years back the trend looks: long enough that one month's swing doesn't decide it.</summary>
+  public const int TrendYears = 2;
+
+  /// <summary>
+  /// The save the trend compares with: the last one at least <see cref="TrendYears"/> in-game years before
+  /// the date shown. A younger game compares with its first save, once that's a year back; before that, no trend.
+  /// </summary>
+  private static SnapshotMetrics? TrendBase(IReadOnlyList<SnapshotMetrics> metrics, string date)
+  {
+    var year = YearOf(date);
+    if (year == 0)
+    {
+      return null;
+    }
+
+    var rest = date.Length > 4 ? date[4..] : string.Empty;
+    var cutoff = $"{year - TrendYears:0000}{rest}";
+    var oneYear = $"{year - 1:0000}{rest}";
+    return metrics.LastOrDefault(m => string.CompareOrdinal(m.GameDate, cutoff) <= 0)
+      ?? metrics.FirstOrDefault(m => string.CompareOrdinal(m.GameDate, oneYear) <= 0);
+  }
+
+  private static List<EconomyLine> BuildEconomy(Budget? budget, SnapshotMetrics? previous, SnapshotMetrics? trendBase) =>
     EconomyResources
-      .Select(resource => Line(budget, resource, previous is null ? null : PreviousNet(previous, resource)))
+      .Select(resource =>
+      {
+        var line = Line(budget, resource, previous is null ? null : PreviousNet(previous, resource));
+        return trendBase is null ? line : line with { Trend = line.Net - PreviousNet(trendBase, resource) };
+      })
       .ToList();
 
   /// <summary>Strategic resources with anything to show: a stockpile, income or spending, or market orders.</summary>
@@ -122,7 +212,7 @@ public static class BoardBuilder
     return new MarketSummary(orders, budget.MarketIncome.GetValueOrDefault("trade"), budget.MarketExpenses.GetValueOrDefault("trade"));
   }
 
-  private static ResearchLine BuildResearch(Research? research, SnapshotMetrics? previous)
+  private static ResearchLine BuildResearch(Research? research, SnapshotMetrics? previous, SnapshotMetrics? trendBase)
   {
     var monthly = research?.Monthly ?? new Dictionary<string, double>();
     var physics = monthly.GetValueOrDefault("physics");
@@ -132,10 +222,13 @@ public static class BoardBuilder
     double? change = previous is null
       ? null
       : total - (previous.PhysicsResearch + previous.SocietyResearch + previous.EngineeringResearch);
-    return new ResearchLine(total, change, physics, society, engineering);
+    double? trend = trendBase is null
+      ? null
+      : total - (trendBase.PhysicsResearch + trendBase.SocietyResearch + trendBase.EngineeringResearch);
+    return new ResearchLine(total, change, physics, society, engineering) { TotalTrend = trend };
   }
 
-  private static List<EconomyLine> BuildResearchEconomy(Research? research, SnapshotMetrics? previous) =>
+  private static List<EconomyLine> BuildResearchEconomy(Research? research, SnapshotMetrics? previous, SnapshotMetrics? trendBase) =>
     ResearchAreas
       .Select(area =>
       {
@@ -148,7 +241,8 @@ public static class BoardBuilder
             "society" => previous.SocietyResearch,
             _ => previous.EngineeringResearch,
           };
-        return new EconomyLine(area.Area + "_research", area.Label, research?.Stored.GetValueOrDefault(area.Area) ?? 0, monthly, change, null);
+        double? trend = trendBase is null ? null : monthly - ResearchOf(trendBase, area.Area);
+        return new EconomyLine(area.Area + "_research", area.Label, research?.Stored.GetValueOrDefault(area.Area) ?? 0, monthly, change, null) { Trend = trend };
       })
       .ToList();
 
@@ -421,6 +515,13 @@ public static class BoardBuilder
 
   private static bool IsRival(Neighbor neighbor) =>
     neighbor.Agreements.Any(a => a.Equals("Rivalry", StringComparison.OrdinalIgnoreCase));
+
+  private static double ResearchOf(SnapshotMetrics m, string area) => area switch
+  {
+    "physics" => m.PhysicsResearch,
+    "society" => m.SocietyResearch,
+    _ => m.EngineeringResearch,
+  };
 
   private static double PreviousNet(SnapshotMetrics m, string resource) => resource switch
   {

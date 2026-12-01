@@ -2,10 +2,19 @@
    only; this answers "what have I got in tier 3 engineering?" at a glance. *@
 
 <div class="research">
-    <p class="muted small summary">
-        @Progress.Researched researched. Totals count every technology in the game files, including ones
-        this empire may never be offered.
-    </p>
+    <div class="toolbar">
+        <p class="muted small summary">
+            @Progress.Researched researched. Totals count every technology in the game files, including ones
+            this empire may never be offered.
+        </p>
+        <div class="show" role="radiogroup" aria-label="Show technologies">
+            @foreach (var (filter, label) in Filters)
+            {
+                <button type="button" role="radio" class="show-btn" aria-checked="@(Filter == filter ? "true" : "false")"
+                        @onclick="() => SetFilterAsync(filter)">@label</button>
+            }
+        </div>
+    </div>
 
     <div class="areas">
         @foreach (var area in Progress.Areas)
@@ -38,12 +47,19 @@
                             <span class="tier-count">@tier.Researched.Count of @tier.Total</span>
                             <span class="bar" aria-hidden="true"><span style="width: @Percent(tier.Researched.Count, tier.Total)%"></span></span>
                         </div>
-                        <ul class="techs" aria-label="Tier @tier.Tier technologies">
-                            @foreach (var tech in tier.Researched.Concat(tier.NotResearched))
-                            {
-                                @Tag(tech)
-                            }
-                        </ul>
+                        @if (Shown(tier.Researched.Concat(tier.NotResearched)) is { Count: > 0 } techs)
+                        {
+                            <ul class="techs" aria-label="Tier @tier.Tier technologies">
+                                @foreach (var tech in techs)
+                                {
+                                    @Tag(tech)
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            <p class="muted small none">@(Filter == TechFilter.Researched ? "None researched yet" : "All researched")</p>
+                        }
                     </div>
                 }
 
@@ -55,12 +71,19 @@
                             <h4>Repeatable</h4>
                             <span class="tier-count">@researched of @area.Repeatables.Count started</span>
                         </div>
-                        <ul class="techs" aria-label="Repeatable technologies">
-                            @foreach (var tech in area.Repeatables)
-                            {
-                                @Tag(tech)
-                            }
-                        </ul>
+                        @if (Shown(area.Repeatables) is { Count: > 0 } repeatables)
+                        {
+                            <ul class="techs" aria-label="Repeatable technologies">
+                                @foreach (var tech in repeatables)
+                                {
+                                    @Tag(tech)
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            <p class="muted small none">@(Filter == TechFilter.Researched ? "None started yet" : "All started")</p>
+                        }
                     </div>
                 }
             </section>
@@ -77,6 +100,27 @@
 
 @code {
     [Parameter, EditorRequired] public ResearchProgress Progress { get; set; } = default!;
+
+    /// <summary>Which technologies to list. The host keeps it, so it survives switching tabs.</summary>
+    [Parameter] public TechFilter Filter { get; set; }
+
+    [Parameter] public EventCallback<TechFilter> FilterChanged { get; set; }
+
+    private static readonly (TechFilter Filter, string Label)[] Filters =
+        [(TechFilter.All, "All"), (TechFilter.Researched, "Researched"), (TechFilter.NotResearched, "Not researched")];
+
+    private async Task SetFilterAsync(TechFilter filter)
+    {
+        Filter = filter;
+        await FilterChanged.InvokeAsync(filter);
+    }
+
+    private List<TechEntry> Shown(IEnumerable<TechEntry> techs) => Filter switch
+    {
+        TechFilter.Researched => techs.Where(t => t.IsResearched).ToList(),
+        TechFilter.NotResearched => techs.Where(t => !t.IsResearched).ToList(),
+        _ => techs.ToList(),
+    };
 
     private static RenderFragment Tag(TechEntry tech) => __builder =>
     {

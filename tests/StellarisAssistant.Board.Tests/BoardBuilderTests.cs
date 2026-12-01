@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Nodes;
+﻿using System.Text.Json;
+using System.Text.Json.Nodes;
 using StellarisAssistant.Core;
 using StellarisAssistant.Parser.Localisation;
 using StellarisAssistant.Parser.Model;
@@ -81,6 +82,89 @@ public class BoardBuilderTests
     Assert.Null(board.Economy.Single(e => e.Resource == "minerals").RunwayMonths);
     Assert.Equal("2261.01.01", board.ComparedWith);
   }
+
+  [Fact]
+  public void Trends_compare_with_the_save_two_years_back()
+  {
+    var state = StateExtractor.Extract(new SaveContext(SaveGame.FromText(Gamestate), LocalisationTable.Empty)).State;
+    SnapshotMetrics[] metrics =
+    [
+      new() { GameDate = "2258.01.01", EnergyNet = 40, PhysicsResearch = 5 },
+      new() { GameDate = "2259.06.01", EnergyNet = 10, PhysicsResearch = 10 }, // two years before 2261.06.01
+      new() { GameDate = "2261.01.01", EnergyNet = -20 },
+    ];
+
+    var board = BoardBuilder.Build(7, state, metrics, isHistorical: false);
+
+    Assert.Equal("2259.06.01", board.TrendSince);
+    Assert.Equal(-60, board.Economy.Single(e => e.Resource == "energy").Trend); // -50 now, +10 then
+    Assert.Equal(20, board.ResearchEconomy.Single(e => e.Resource == "physics_research").Trend); // 30 now, 10 then
+    Assert.Equal(20, board.Research.TotalTrend);
+  }
+
+  [Fact]
+  public void A_young_game_trends_from_its_first_save_once_it_is_a_year_back()
+  {
+    var board = Build(); // first save 2260.06.01, one year before 2261.06.01
+    Assert.Equal("2260.06.01", board.TrendSince);
+    Assert.Equal(-40, board.Economy.Single(e => e.Resource == "energy").Trend);
+
+    var state = StateExtractor.Extract(new SaveContext(SaveGame.FromText(Gamestate), LocalisationTable.Empty)).State;
+    var young = BoardBuilder.Build(7, state, [new() { GameDate = "2261.01.01", EnergyNet = -20 }], isHistorical: false);
+    Assert.Null(young.TrendSince);
+    Assert.Null(young.Economy.Single(e => e.Resource == "energy").Trend);
+  }
+
+  [Fact]
+  public void The_ideology_tab_shows_ours_and_the_others_reaching_us()
+  {
+    var state = StateExtractor.Extract(new SaveContext(SaveGame.FromText(Gamestate), LocalisationTable.Empty)).State;
+    var ours = new Ideology
+    {
+      Id = "1", Name = "Sildorananity", Type = "spiritualist", Origin = "Sildoran Commonwealth", OriginId = "0",
+      Authority = "Sildoran Commonwealth", AuthorityId = "0", Adopters = ["Sildoran Commonwealth"], AdopterIds = ["0"],
+      Advocates = ["Pierce Dufresne"], AdvocateIds = ["9"], Systems = 32, SystemsOurs = 28,
+      Emitters = [new IdeologyEmitter("Old Alvania", 97)], CustodyCooldown = "2245.01.11",
+      Factions = new Dictionary<string, string> { ["Sildoran Commonwealth"] = "Revelation of Sildorananity" },
+      Tenets = [], Halls = [],
+    };
+    var theirs = ours with { Id = "2", Name = "Purity Doctrine", Type = "fanatic_xenophobe", Authority = "Vex Hegemony", AuthorityId = "3",
+      Adopters = ["Vex Hegemony", "Kel Union"], AdopterIds = ["3", "4"], Systems = 40, SystemsOurs = 3 };
+    state["ideologies"] = JsonSerializer.SerializeToNode(new Dictionary<string, Ideology> { ["1"] = ours, ["2"] = theirs }, StateJson.Options);
+    state["ideology_state"] = JsonSerializer.SerializeToNode(new IdeologyState
+    {
+      IdeologyId = "1", Strength = 8.6, Momentum = 2.85, Stage = 1, StageStart = 0, StageEnd = 250, MaxStrength = 1000,
+      PendingTenetLevels = 1, InfluenceUpkeep = -0.71, History = [3, 5.7, 8.6],
+    }, StateJson.Options);
+    var stored = JsonNode.Parse(state.ToJsonString())!.AsObject();
+
+    var ideology = BoardBuilder.Build(7, stored, Metrics, isHistorical: false).Ideology!;
+
+    var mine = ideology.Ours!;
+    Assert.Equal("Sildorananity", mine.Name);
+    Assert.Equal("Spiritualist", mine.Type);
+    Assert.True(mine.IsAuthority);
+    Assert.Equal(1, mine.TenetLevelsReady);
+    Assert.Equal(8.6 / 250, mine.StageProgress, 6);
+    Assert.Equal("Revelation of Sildorananity", mine.Factions.Single().Split(": ")[1]);
+
+    var other = Assert.Single(ideology.Others);
+    Assert.Equal("Fanatic xenophobe", other.Type);
+    Assert.Equal(3, other.SystemsInOurBorders);
+    Assert.Equal(2, other.Adopters);
+  }
+
+  [Fact]
+  public void No_ideologies_no_tab() => Assert.Null(Build().Ideology);
+
+  [Theory]
+  [InlineData(100, 10, TrendDirection.Rising)]
+  [InlineData(100, 4, TrendDirection.Steady)]    // under 5% of 100
+  [InlineData(-50, -60, TrendDirection.Falling)]
+  [InlineData(0.5, 0.8, TrendDirection.Steady)]  // under a point
+  [InlineData(3, 2, TrendDirection.Rising)]      // from 1 to 3
+  public void Small_moves_read_as_steady(double now, double change, TrendDirection expected) =>
+    Assert.Equal(expected, Trends.Direction(now, change));
 
   [Fact]
   public void Shows_market_orders_in_the_economy()
