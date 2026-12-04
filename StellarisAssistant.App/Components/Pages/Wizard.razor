@@ -357,8 +357,9 @@
                             string.Join("; ", _rules.Catalog.InfoOf(t.Key)?.Effects.Take(2) ?? []))),
                 ]),
             "traits" => new WizardAsk("Traits",
-                $"A set of traits for a {archetype.Label.ToLowerInvariant()} species: their costs add up to at most {archetype.TraitPoints} points " +
-                $"(negative costs give points back), at most {archetype.MaxTraits} traits that cost anything, and no two opposites.",
+                $"A set of traits for a {archetype.Label.ToLowerInvariant()} species: their costs add up to at most {TraitRoom(design).Points} points " +
+                $"(negative costs give points back), at most {TraitRoom(design).Picks} traits that cost anything, and no two opposites." +
+                (_rules.ForcedTraits(design, secondary: false).Count > 0 ? " That's what's left after the traits the origin or civics add, which are already on the species." : ""),
                 _draft.Notes, Summary(design),
                 _rules.TraitOptions(WithoutTraits(design), secondary: false).Where(o => !o.IsBlocked).Select(o => Option(o, $"cost {o.Cost}")).ToList()),
             "ethics" => new WizardAsk("Ethics",
@@ -526,6 +527,13 @@
         list.AddRange(keys);
     }
 
+    /// <summary>Points and picks left for chosen traits once the origin's and civics' traits are paid for.</summary>
+    private (int Points, int Picks) TraitRoom(EmpireDesign design)
+    {
+        var budget = _rules.Budget(WithoutTraits(design), secondary: false);
+        return (budget.Left, budget.MaxPicks - budget.Picks);
+    }
+
     private static EmpireDesign WithoutTraits(EmpireDesign design) =>
         design with { Species = design.Species with { Traits = [] } };
 
@@ -545,12 +553,20 @@
         return string.Join("; ", new[] { cost, what }.Where(s => s.Length > 0));
     }
 
+    /// <summary>The picked traits and, after them, those the origin or civics add (marked: the player doesn't pick them, but pays for them).</summary>
+    private IEnumerable<string> WithForced(IEnumerable<string> traits, bool secondary, EmpireDesign? design = null)
+    {
+        var picked = traits.ToList();
+        var forced = _rules.ForcedTraits(design ?? _draft.ToDesign(), secondary).Where(t => !picked.Contains(t) && !IsPreference(t));
+        return [.. picked, .. forced.Select(t => $"{Label(t)} (added by the origin or civics)")];
+    }
+
     private string Names(IEnumerable<string> keys) => string.Join(", ", keys.Select(Label).DefaultIfEmpty("—"));
 
     private string SpeciesLine(SpeciesDesign species, bool secondary)
     {
         var name = species.Name.Trim().Length > 0 ? species.Name.Trim() : "(unnamed)";
-        return $"{name} · {DesignCatalog.Archetype(species.Archetype).Label} · {Names(species.Traits)}";
+        return $"{name} · {DesignCatalog.Archetype(species.Archetype).Label} · {Names(WithForced(species.Traits, secondary))}";
     }
 
     /// <summary>The design so far, for the AI: what's picked, in words.</summary>
@@ -558,7 +574,7 @@
     {
         var lines = new List<string>
         {
-            $"Founder species: {DesignCatalog.Archetype(design.Species.Archetype).Label}; traits: {Names(design.Species.Traits)}",
+            $"Founder species: {DesignCatalog.Archetype(design.Species.Archetype).Label}; traits: {Names(WithForced(design.Species.Traits, secondary: false, design))}",
             $"Ethics: {Names(design.Ethics)}",
             $"Authority: {Names(design.Authority is { } a ? [a] : [])}",
             $"Origin: {Names(design.Origin is { } o ? [o] : [])}",

@@ -26,8 +26,15 @@
 }
 
 <div class="settings">
-    <section class="card" aria-labelledby="saves-h">
-        <h2 id="saves-h">Save games</h2>
+    @* One card for the app's own setup; each part keeps its own heading. Appearance and Advisor docs save
+       as soon as they change; the rest saves with the Save button. *@
+    <section class="card wide" aria-labelledby="general-h">
+    <h2 id="general-h">General</h2>
+    <div class="card-parts">
+    <StellarisAssistant.App.Components.Appearance.AppearanceSettings />
+
+    <div class="card-part" role="group" aria-labelledby="saves-h">
+        <h3 id="saves-h">Save games</h3>
 
         <label for="save-folder">Save games folder</label>
         <div class="row">
@@ -42,10 +49,10 @@
             <span>in-game months</span>
         </div>
         <p class="hint">Rebuild now on the board ignores this.</p>
-    </section>
+    </div>
 
-    <section class="card" aria-labelledby="game-h">
-        <h2 id="game-h">Stellaris game files</h2>
+    <div class="card-part" role="group" aria-labelledby="game-h">
+        <h3 id="game-h">Stellaris game files</h3>
 
         <label for="game-folder">Stellaris install folder</label>
         <div class="row">
@@ -67,10 +74,10 @@
                 <span>In use: @_gameFolderInUse</span>
             }
         </p>
-    </section>
+    </div>
 
-    <section class="card" aria-labelledby="storage-h">
-        <h2 id="storage-h">Storage</h2>
+    <div class="card-part" role="group" aria-labelledby="storage-h">
+        <h3 id="storage-h">Storage</h3>
 
         <label for="bookmark">Bookmark every</label>
         <div class="row narrow">
@@ -78,6 +85,10 @@
             <span>in-game years</span>
         </div>
         <p class="hint">A full snapshot at each bookmark, with deltas for the saves in between. Deltas are removed when the next bookmark is written.</p>
+    </div>
+
+    <StellarisAssistant.App.Components.AdvisorDocs.AdvisorDocsSettings />
+    </div>
     </section>
 
     <section class="card" aria-labelledby="db-h">
@@ -227,7 +238,7 @@
                 <p class="@(progress.Error is null ? "hint" : "bad")" role="status">
                     @if (progress.Error is { } embeddingError)
                     {
-                        <span>Embedding the reference data with @embeddingModel stopped at @progress.Embedded.ToString("N0") of @progress.Total.ToString("N0"): @embeddingError</span>
+                        <span>Embedding the reference data and advisor docs with @embeddingModel stopped at @progress.Embedded.ToString("N0") of @progress.Total.ToString("N0"): @embeddingError</span>
                         <button type="button" class="btn small" @onclick="Embeddings.RetryNow">Try again</button>
                     }
                     else if (progress.Total == 0)
@@ -236,11 +247,11 @@
                     }
                     else if (progress.IsComplete)
                     {
-                        <span>Reference data embedded with @embeddingModel (@progress.Total.ToString("N0") items): the AI searches it by meaning as well as words.</span>
+                        <span>Reference data and advisor docs embedded with @embeddingModel (@progress.Total.ToString("N0") items): the AI searches them by meaning as well as words.</span>
                     }
                     else
                     {
-                        <span>Embedding the reference data with @embeddingModel: @progress.Embedded.ToString("N0") of @progress.Total.ToString("N0").</span>
+                        <span>Embedding the reference data and advisor docs with @embeddingModel: @progress.Embedded.ToString("N0") of @progress.Total.ToString("N0").</span>
                     }
                 </p>
             }

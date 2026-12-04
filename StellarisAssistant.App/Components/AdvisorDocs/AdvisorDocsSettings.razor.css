@@ -1,0 +1,45 @@
+﻿/* Matches the other Settings cards (scoped styles don't cross components). */
+label { display: block; margin: 12px 0 6px; color: var(--sa-text-2); font-weight: 500; }
+h3 + .hint { margin-top: 0; }
+input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 38px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--sa-line);
+    background: var(--sa-surface-sunken);
+    color: var(--sa-text);
+    font: inherit;
+}
+input:focus-visible, .btn:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 1px; }
+input::placeholder { color: var(--sa-faint); }
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.grow { flex: 1 1 320px; min-width: 0; }
+
+.hint { margin: 6px 0 0; font-size: 12px; color: var(--sa-muted); }
+.small { font-size: 13px; }
+.bad { color: var(--sa-bad); }
+
+.btn {
+    min-height: 38px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--sa-line);
+    background: var(--sa-surface-raised);
+    color: var(--sa-text);
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--sa-surface-hover); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+
+.docs { margin-top: 10px; }
+.docs summary { cursor: pointer; color: var(--sa-text-2); }
+.docs table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 13px; }
+.docs th, .docs td { padding: 4px 8px; border-bottom: 1px solid var(--sa-line-soft); text-align: left; vertical-align: top; }
+.docs .num { text-align: right; }
+.docs .title { display: block; }
+.docs .file { color: var(--sa-muted); font-family: ui-monospace, Consolas, monospace; font-size: 11px; }

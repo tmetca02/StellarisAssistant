@@ -1,0 +1,135 @@
+@using System.Globalization
+@* The Adaptive Evolution tab (Evolutionary Predators): the situation's progress to the next roll, every pool
+   with the traits it can still roll, and the log of what the founder species gained. The save doesn't say
+   which pool a roll used, so the log lists the pools each trait is in. *@
+
+<div class="evolution">
+    <div class="headline" role="status">
+        <div class="title">
+            <h3>Adaptive Evolution</h3>
+            <span class="tag">@Evolution.Approach</span>
+            @if (Evolution.FounderSpecies.Length > 0)
+            {
+                <span class="muted small">@Evolution.FounderSpecies</span>
+            }
+        </div>
+        <div class="figures">
+            <div class="figure">
+                <span class="label">Progress</span>
+                <strong>@Number(Evolution.Progress) <span class="muted small">/ @Number(Evolution.Target)</span></strong>
+            </div>
+            <div class="figure">
+                <span class="label">Gain</span>
+                <strong>+@Number(Evolution.LastMonthProgress) <span class="muted small">a month</span></strong>
+            </div>
+            <div class="figure">
+                <span class="label">Next roll</span>
+                <strong>@(Evolution.MonthsToRoll switch { 0d => "Ready", double m => $"~{Months(m)}", null => "—" })</strong>
+            </div>
+            <div class="figure">
+                <span class="label">Rolls so far</span>
+                <strong>@Evolution.RollsDone</strong>
+            </div>
+        </div>
+        <div class="bar" role="progressbar" aria-label="Progress to the next roll" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Percent">
+            <span style="width: @Percent.ToString(CultureInfo.InvariantCulture)%"></span>
+        </div>
+        @if (Evolution.PendingChoices.Count > 0)
+        {
+            <p class="pending">A choice is waiting: @string.Join(", ", Evolution.PendingChoices). Their pools are marked below.</p>
+        }
+    </div>
+
+    <div class="filters" role="group" aria-label="Pools to show">
+        <button type="button" class="show-btn" aria-pressed="@(_all ? "false" : "true")" @onclick="() => _all = false">Available</button>
+        <button type="button" class="show-btn" aria-pressed="@(_all ? "true" : "false")" @onclick="() => _all = true">All pools</button>
+    </div>
+
+    <div class="pools">
+        @foreach (var pool in Evolution.Pools.Where(p => _all || Shown(p)))
+        {
+            <section class="pool @(pool.OfferedNow ? "offered" : "") @(pool.IsSpeciesPool && !pool.HasDna ? "locked" : "")" aria-label="@($"{pool.Label} pool")">
+                <div class="pool-head">
+                    <h4>@pool.Label</h4>
+                    <span class="muted small">@pool.Remaining left</span>
+                    @if (pool.OfferedNow)
+                    {
+                        <span class="tag offer">Offered now</span>
+                    }
+                    @if (pool.IsSpeciesPool)
+                    {
+                        <span class="tag @(pool.HasDna ? "dna" : "")">@(pool.HasDna ? "DNA held" : "No DNA")</span>
+                        @if (pool.EverRolled == true)
+                        {
+                            <span class="tag">Rolled before</span>
+                        }
+                    }
+                </div>
+                <p class="prompt muted small">@pool.Prompt</p>
+                <ul class="traits">
+                    @foreach (var trait in pool.Traits)
+                    {
+                        <li class="@(trait.Owned ? "owned" : "") @(trait.NeedsGeneticAscension ? "ascension" : "")">
+                            <span class="name">@trait.Name</span>
+                            @if (trait.Owned)
+                            {
+                                <span class="muted small">@(trait.GainedAt is { } at ? $"have it · {at}" : "have it")</span>
+                            }
+                            else if (trait.NeedsGeneticAscension)
+                            {
+                                <span class="muted small">after genetic ascension</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </div>
+
+    <section class="col" aria-labelledby="evo-log-h">
+        <h3 id="evo-log-h">Traits gained</h3>
+        @if (Evolution.Log.Count == 0)
+        {
+            <p class="muted small">None seen yet. The log starts from the saves this app has stored; traits the species had before then show as "have it" without a date.</p>
+        }
+        else
+        {
+            <table class="log">
+                <thead><tr><th>Date</th><th>Trait</th><th>From</th></tr></thead>
+                <tbody>
+                    @foreach (var line in Evolution.Log.Reverse())
+                    {
+                        <tr>
+                            <td class="num">@line.GameDate</td>
+                            <td>@line.Trait</td>
+                            <td>
+                                @if (!line.ByRoll)
+                                {
+                                    <span class="muted">not a roll (or before the log) · </span>
+                                }
+                                @(line.Pools.Count == 0 ? "—" : string.Join(" or ", line.Pools))
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="muted small">Dates are the save where the trait was first seen; older ones are only as fine as the stored saves.</p>
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public StellarisAssistant.Board.EvolutionBoard Evolution { get; set; } = default!;
+
+    private bool _all;
+
+    private int Percent => Evolution.Target > 0 ? (int)Math.Clamp(Math.Round(Evolution.Progress / Evolution.Target * 100), 0, 100) : 0;
+
+    /// <summary>Available: a pool that can be offered (its DNA is held, for a species pool) and still has a trait to give, or is offered now.</summary>
+    private static bool Shown(StellarisAssistant.Board.EvolutionPool pool) =>
+        pool.OfferedNow || ((!pool.IsSpeciesPool || pool.HasDna) && pool.Remaining > 0 && pool.Tag is not ("plasmic" or "leviathan"));
+
+    private static string Number(double value) => value.ToString("N0", CultureInfo.CurrentCulture);
+
+    private static string Months(double months) => months >= 12 ? $"{months / 12:0.#} years" : $"{months:0} months";
+}

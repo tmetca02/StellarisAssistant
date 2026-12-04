@@ -1,9 +1,10 @@
-@using Microsoft.AspNetCore.Components.Web
+﻿@using Microsoft.AspNetCore.Components.Web
+@inject ILiveBoard Live
 @* The tablet's whole document, served by the desktop app's LAN server. The host serves css/app.css (the
    desktop's global styles) and this library's scoped styles. Only this library's pages are routable, so
    none of the desktop's pages (settings, library) reach the network. *@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="@Live.Theme">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -23,6 +24,10 @@
         <a class="dismiss">Dismiss</a>
     </div>
 
+    <script>
+        // The desktop's Settings › Appearance: the page switches theme without a reload.
+        window.saSetTheme = theme => { document.documentElement.dataset.theme = theme; };
+    </script>
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>

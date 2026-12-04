@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using StellarisAssistant.Parser.Model;
 using StellarisAssistant.Parser.Saves;
@@ -14,8 +15,12 @@ internal sealed class SaveIngester(
   IGameService games,
   ISnapshotService snapshots,
   IAlertService alerts,
+  StellarisAssistant.Services.Evolution.IEvolutionService evolution,
   ILogger<SaveIngester> logger) : ISaveIngester
 {
+  /// <summary>Games whose roll log was checked for a backfill since the app started.</summary>
+  private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, bool> BackfillChecked = new();
+
   public async Task<SaveIngestResult> IngestAsync(SaveFileInfo file, CancellationToken cancellationToken = default)
   {
     var timer = Stopwatch.StartNew();
@@ -40,7 +45,7 @@ internal sealed class SaveIngester(
 
     var outcome = write.Outcome switch
     {
-      SnapshotWriteOutcome.Duplicate => SaveIngestOutcome.Duplicate,
+      SnapshotWriteOutcome.Duplicate or SnapshotWriteOutcome.Refreshed => SaveIngestOutcome.Duplicate,
       SnapshotWriteOutcome.OlderThanCurrent => SaveIngestOutcome.OlderThanCurrent,
       _ => SaveIngestOutcome.Stored,
     };
@@ -57,6 +62,27 @@ internal sealed class SaveIngester(
       catch (Exception ex) when (ex is not OperationCanceledException)
       {
         logger.LogError(ex, "Alert detection failed for {Campaign} {GameDate}", file.Campaign, write.GameDate);
+      }
+    }
+
+    // Adaptive Evolution's roll log: what the founder gained since the last save. The first time a game
+    // with the situation is seen in this run of the app with no log yet, rebuild it from the stored saves.
+    if ((outcome == SaveIngestOutcome.Stored || write.Outcome == SnapshotWriteOutcome.Refreshed) && extracted.State["adaptive_evolution"] is JsonObject)
+    {
+      try
+      {
+        if (BackfillChecked.TryAdd(gameId, true) && (await evolution.GetGainsAsync(gameId, cancellationToken)).Count == 0)
+        {
+          await evolution.BackfillAsync(gameId, cancellationToken);
+        }
+        else
+        {
+          await evolution.RecordAsync(gameId, write.PreviousState, extracted.State, cancellationToken);
+        }
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException)
+      {
+        logger.LogError(ex, "Recording Adaptive Evolution gains failed for {Campaign} {GameDate}", file.Campaign, write.GameDate);
       }
     }
 

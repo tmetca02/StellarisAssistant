@@ -1,72 +1,72 @@
-﻿/* Colours match the app shell: ground #0A0F1C, panels #111829, borders #24304A, text #E6EAF2,
-   muted #9AA6BF (4.5:1 on panels), teal accent #5EEAD4, amber warnings, blue info. */
+﻿/* Colours match the app shell: ground var(--sa-bg), panels var(--sa-surface), borders var(--sa-line), text var(--sa-text),
+   muted var(--sa-muted) (4.5:1 on panels), teal accent var(--sa-accent), amber warnings, blue info. */
 
 .board {
     container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: 12px;
-    color: #E6EAF2;
+    color: var(--sa-text);
 }
 
 .board-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .board-head h2 { margin: 0; font-size: 18px; }
-.sub { margin: 4px 0 0; color: #9AA6BF; }
-.note { color: #9AA6BF; }
+.sub { margin: 4px 0 0; color: var(--sa-muted); }
+.note { color: var(--sa-muted); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .btn {
     min-height: 36px;
     padding: 6px 14px;
     border-radius: 8px;
-    border: 1px solid #24304A;
-    background: #172036;
-    color: #E6EAF2;
+    border: 1px solid var(--sa-line);
+    background: var(--sa-surface-raised);
+    color: var(--sa-text);
     font: inherit;
     cursor: pointer;
 }
-.btn:hover:not(:disabled) { background: #1E2A45; }
+.btn:hover:not(:disabled) { background: var(--sa-surface-hover); }
 .btn:disabled { opacity: 0.6; cursor: default; }
-.btn.primary { background: #0F2E2B; border-color: #2B5D58; color: #99F6E4; }
-.btn:focus-visible, .year:focus-visible, .link:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 2px; }
+.btn.primary { background: var(--sa-accent-bg); border-color: var(--sa-accent-line); color: var(--sa-accent-text); }
+.btn:focus-visible, .year:focus-visible, .link:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 2px; }
 
 .attention {
     margin: 0;
     padding: 8px 12px;
     border-radius: 8px;
-    background: #2A1E10;
-    border: 1px solid #5A4220;
-    color: #FDBA74;
+    background: var(--sa-warn-bg);
+    border: 1px solid var(--sa-warn-line);
+    color: var(--sa-neg);
 }
 
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid #24304A; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--sa-line); }
 .tab {
     min-height: 38px;
     padding: 6px 16px;
     border: none;
     border-bottom: 2px solid transparent;
     background: none;
-    color: #9AA6BF;
+    color: var(--sa-muted);
     font: inherit;
     font-weight: 500;
     cursor: pointer;
 }
-.tab[aria-selected="true"] { color: #E6EAF2; border-bottom-color: #5EEAD4; }
+.tab[aria-selected="true"] { color: var(--sa-text); border-bottom-color: var(--sa-accent); }
 .alerts-tab .count, .count {
     display: inline-block;
     min-width: 18px;
     margin-left: 4px;
     padding: 0 6px;
     border-radius: 999px;
-    background: #2A1E10;
-    border: 1px solid #5A4220;
-    color: #FCD34D;
+    background: var(--sa-warn-bg);
+    border: 1px solid var(--sa-warn-line);
+    color: var(--sa-warn);
     font-size: 12px;
     font-weight: 600;
     line-height: 18px;
 }
-.tab:hover { color: #E6EAF2; }
-.tab:focus-visible { outline: 2px solid #5EEAD4; outline-offset: -2px; }
+.tab:hover { color: var(--sa-text); }
+.tab:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: -2px; }
 
 .grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
 
@@ -80,32 +80,33 @@
 }
 
 .panel {
-    background: #111829;
-    border: 1px solid #24304A;
+    background: var(--sa-surface);
+    border: 1px solid var(--sa-line);
     border-radius: 12px;
     padding: 14px 16px;
     min-width: 0;
 }
-.panel h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: #C9D2E3; }
+.panel h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--sa-text-2); }
 
 .econ { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .econ th, .econ td { padding: 4px 0; text-align: left; font-weight: 400; }
-.econ thead th { color: #9AA6BF; font-size: 12px; border-bottom: 1px solid #24304A; }
-.econ tbody th { color: #C9D2E3; }
-.econ tr.group th { padding-top: 12px; border-bottom: 1px solid #24304A; color: #9AA6BF; font-size: 12px; font-weight: 600; }
+.econ :is(th, td) + :is(th, td) { padding-left: 12px; } /* columns never run together (Change, Trend) */
+.econ thead th { color: var(--sa-muted); font-size: 12px; border-bottom: 1px solid var(--sa-line); }
+.econ tbody th { color: var(--sa-text-2); }
+.econ tr.group th { padding-top: 12px; border-bottom: 1px solid var(--sa-line); color: var(--sa-muted); font-size: 12px; font-weight: 600; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.pos { color: #5EEAD4; }
-.neg { color: #FDBA74; }
-.muted { color: #9AA6BF; }
+.pos { color: var(--sa-accent); }
+.neg { color: var(--sa-neg); }
+.muted { color: var(--sa-muted); }
 .small { font-size: 12px; }
 
 .big { margin: 0 0 8px; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.unit { font-size: 13px; font-weight: 400; color: #9AA6BF; }
+.unit { font-size: 13px; font-weight: 400; color: var(--sa-muted); }
 .delta { font-size: 13px; font-weight: 500; margin-left: 6px; }
 
 .pairs { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
-.pairs dt { color: #9AA6BF; }
+.pairs dt { color: var(--sa-muted); }
 .pairs dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -117,20 +118,20 @@
     padding: 1px 8px;
     border-radius: 999px;
     font-size: 12px;
-    background: #172036;
-    border: 1px solid #24304A;
-    color: #C9D2E3;
+    background: var(--sa-surface-raised);
+    border: 1px solid var(--sa-line);
+    color: var(--sa-text-2);
     white-space: nowrap;
 }
-.tag.warn { background: #2A1E10; border-color: #5A4220; color: #FCD34D; }
-.tag.bad { background: #2A1414; border-color: #6B2A2A; color: #FCA5A5; }
-.tag.info { background: #12223A; border-color: #25456B; color: #93C5FD; }
-.tag.history { background: #12223A; border-color: #25456B; color: #93C5FD; }
+.tag.warn { background: var(--sa-warn-bg); border-color: var(--sa-warn-line); color: var(--sa-warn); }
+.tag.bad { background: var(--sa-bad-bg); border-color: var(--sa-bad-line); color: var(--sa-bad); }
+.tag.info { background: var(--sa-info-bg); border-color: var(--sa-info-line); color: var(--sa-info); }
+.tag.history { background: var(--sa-info-bg); border-color: var(--sa-info-line); color: var(--sa-info); }
 
 .runway { margin-left: 6px; font-size: 12px; }
 .deficit { margin: 8px 0 0; }
-.runway.warn { color: #FCD34D; }
-.runway.bad { color: #FCA5A5; }
+.runway.warn { color: var(--sa-warn); }
+.runway.bad { color: var(--sa-bad); }
 
 /* Each sector is its own card; cards fill the planets panel in as many columns as fit. */
 .sectors {
@@ -141,12 +142,12 @@
 }
 
 .sector {
-    background: #0D1324;
-    border: 1px solid #24304A;
+    background: var(--sa-surface-sunken);
+    border: 1px solid var(--sa-line);
     border-radius: 10px;
     overflow: hidden;
 }
-.sector.core { border-color: #2B5D58; }
+.sector.core { border-color: var(--sa-accent-line); }
 .sector.frontier { border-style: dashed; }
 
 .sector-head {
@@ -155,24 +156,24 @@
     gap: 6px 8px;
     align-items: center;
     padding: 10px 14px;
-    background: #172036;
-    border-bottom: 1px solid #24304A;
+    background: var(--sa-surface-raised);
+    border-bottom: 1px solid var(--sa-line);
 }
-.sector.core .sector-head { background: #0F2E2B; border-bottom-color: #2B5D58; }
+.sector.core .sector-head { background: var(--sa-accent-bg); border-bottom-color: var(--sa-accent-line); }
 .sector-head h3, .sector-head h4 { margin: 0; font-size: 14px; font-weight: 600; }
-.sector-meta { flex-basis: 100%; font-size: 12px; color: #9AA6BF; }
-.core-tag { background: #062A26; border-color: #2B5D58; color: #99F6E4; }
+.sector-meta { flex-basis: 100%; font-size: 12px; color: var(--sa-muted); }
+.core-tag { background: var(--sa-accent-bg); border-color: var(--sa-accent-line); color: var(--sa-accent-text); }
 
 .planets { list-style: none; margin: 0; padding: 4px 14px; }
-.planet { padding: 8px 0; border-bottom: 1px solid #1A2338; }
+.planet { padding: 8px 0; border-bottom: 1px solid var(--sa-line-soft); }
 .planet:last-child { border-bottom: none; }
 .planet-main { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
-.planet-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 2px; color: #9AA6BF; font-variant-numeric: tabular-nums; }
-.planet-stats strong { font-weight: 500; color: #E6EAF2; }
-.planet-stats strong.neg { color: #FDBA74; }
+.planet-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 2px; color: var(--sa-muted); font-variant-numeric: tabular-nums; }
+.planet-stats strong { font-weight: 500; color: var(--sa-text); }
+.planet-stats strong.neg { color: var(--sa-neg); }
 .flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
-.link { background: none; border: none; padding: 6px 0 0; color: #5EEAD4; font: inherit; cursor: pointer; min-height: 32px; }
+.link { background: none; border: none; padding: 6px 0 0; color: var(--sa-accent); font: inherit; cursor: pointer; min-height: 32px; }
 
 .timeline { display: flex; flex-direction: column; gap: 6px; }
 .years { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
@@ -181,17 +182,17 @@
     min-height: 36px;
     min-width: 56px;
     border-radius: 8px;
-    border: 1px solid #24304A;
-    background: #111829;
-    color: #C9D2E3;
+    border: 1px solid var(--sa-line);
+    background: var(--sa-surface);
+    color: var(--sa-text-2);
     font: inherit;
     cursor: pointer;
 }
-.year[aria-pressed="true"] { background: #0F2E2B; border-color: #2B5D58; color: #99F6E4; font-weight: 600; }
-.year:disabled { cursor: default; color: #5B6680; border-style: dashed; background: none; }
+.year[aria-pressed="true"] { background: var(--sa-accent-bg); border-color: var(--sa-accent-line); color: var(--sa-accent-text); font-weight: 600; }
+.year:disabled { cursor: default; color: var(--sa-faint); border-style: dashed; background: none; }
 
 .market { margin: 8px 0 0; }
-.tag.fallen { background: #221A33; border-color: #4A3A6B; color: #C4B5FD; }
+.tag.fallen { background: var(--sa-purple-bg); border-color: var(--sa-purple-line); color: var(--sa-purple); }
 
 /* Planets tab: one sub-tab per sector; the chosen sector's planets in as many columns as fit. */
 .planets-summary { margin: 10px 0 8px; }
@@ -203,17 +204,17 @@
     min-height: 34px;
     padding: 4px 12px;
     border-radius: 999px;
-    border: 1px solid #24304A;
-    background: #111829;
-    color: #C9D2E3;
+    border: 1px solid var(--sa-line);
+    background: var(--sa-surface);
+    color: var(--sa-text-2);
     font: inherit;
     cursor: pointer;
 }
-.subtab:hover { background: #172036; }
-.subtab.core { border-color: #2B5D58; }
+.subtab:hover { background: var(--sa-surface-raised); }
+.subtab.core { border-color: var(--sa-accent-line); }
 .subtab.frontier { border-style: dashed; }
-.subtab[aria-selected="true"] { background: #10222A; border-color: #5EEAD4; color: #E6EAF2; }
-.subtab:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 1px; }
+.subtab[aria-selected="true"] { background: var(--sa-accent-bg-soft); border-color: var(--sa-accent); color: var(--sa-text); }
+.subtab:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 1px; }
 .count.warn-count, .warn-count { margin-left: 2px; }
 .sector .planets {
     display: grid;
@@ -227,3 +228,7 @@
 .trend .small { font-size: 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
 .attention .link { padding: 0; margin-left: 8px; min-height: 0; }
+
+/* Diplomacy tab: threats beside the full list of known empires. */
+.grid.diplomacy { margin-top: 12px; }
+@container (min-width: 760px) { .grid.diplomacy { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }

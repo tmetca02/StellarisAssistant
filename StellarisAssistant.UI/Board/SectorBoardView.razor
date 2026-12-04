@@ -59,6 +59,14 @@
                 <span class="count warn-count" aria-label="@($"{_attention.Count} planet issues")">@_attention.Count</span>
             }
         </button>
+        <button type="button" role="tab" id="tab-diplomacy" class="tab" aria-selected="@(_tab == Tab.Diplomacy ? "true" : "false")"
+                aria-controls="panel-diplomacy" @onclick="() => _tab = Tab.Diplomacy">
+            Diplomacy
+            @if (Board.Threats.Count > 0)
+            {
+                <span class="count warn-count" aria-label="@($"{Board.Threats.Count} threats")">@Board.Threats.Count</span>
+            }
+        </button>
         @if (Board.Ideology is not null)
         {
             <button type="button" role="tab" id="tab-ideology" class="tab" aria-selected="@(_tab == Tab.Ideology ? "true" : "false")"
@@ -67,6 +75,17 @@
                 @if (Board.Ideology.Ours is { TenetLevelsReady: > 0 } ready)
                 {
                     <span class="count" aria-label="@($"{ready.TenetLevelsReady} tenets ready to codify")">@ready.TenetLevelsReady</span>
+                }
+            </button>
+        }
+        @if (Board.Evolution is not null)
+        {
+            <button type="button" role="tab" id="tab-evolution" class="tab" aria-selected="@(_tab == Tab.Evolution ? "true" : "false")"
+                    aria-controls="panel-evolution" @onclick="() => _tab = Tab.Evolution">
+                Evolution
+                @if (Board.Evolution.PendingChoices.Count > 0)
+                {
+                    <span class="count" aria-label="A trait choice is waiting">!</span>
                 }
             </button>
         }
@@ -96,6 +115,12 @@
             <IdeologyView Ideology="ideology" />
         </div>
     }
+    else if (_tab == Tab.Evolution && Board.Evolution is { } evolution)
+    {
+        <div role="tabpanel" id="panel-evolution" aria-labelledby="tab-evolution">
+            <EvolutionView Evolution="evolution" />
+        </div>
+    }
     else if (_tab == Tab.Plan && Board.Plan is { } plan)
     {
         <div role="tabpanel" id="panel-plan" aria-labelledby="tab-plan">
@@ -104,7 +129,59 @@
     }
     else
 
-    @if (_tab == Tab.Planets)
+    @if (_tab == Tab.Diplomacy)
+    {
+        <div role="tabpanel" id="panel-diplomacy" aria-labelledby="tab-diplomacy">
+    <div class="grid diplomacy">
+        <section class="panel" aria-labelledby="threats-h">
+            <h3 id="threats-h">Threats</h3>
+            @if (Board.Threats.Count == 0)
+            {
+                <p class="muted">No known empire is both unfriendly and at least half our strength (as far as our intel shows).</p>
+            }
+            else
+            {
+                <ul class="rows">
+                    @foreach (var threat in Board.Threats)
+                    {
+                        <li>
+                            <span class="name">@threat.Name</span>
+                            <span class="tag @(threat.Ratio is null ? "" : threat.Ratio >= 1 ? "bad" : "warn")">@threat.Strength</span>
+                            <span class="muted small">@(threat.Power is { } power ? $"{BoardBuilder.Compact(power)} power" : "fleet not in our intel") · @threat.Reason</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section class="panel" aria-labelledby="diplo-h">
+            <h3 id="diplo-h">Diplomacy · @Board.Diplomacy.Count known</h3>
+            <ul class="rows">
+                @foreach (var line in Board.Diplomacy)
+                {
+                    <li>
+                        <span class="name">@line.Name</span>
+                        <span class="num @Tone(line.Opinion)" title="Their opinion of us">@BoardBuilder.Signed(line.Opinion)</span>
+                        @if (line.Category is { } category)
+                        {
+                            <span class="tag fallen">@category</span>
+                        }
+                        @if (line.IsRival)
+                        {
+                            <span class="tag bad">Rival</span>
+                        }
+                        @foreach (var agreement in line.Agreements.Where(a => !a.Equals("Rivalry", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            <span class="tag">@agreement</span>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    </div>
+        </div>
+    }
+    else if (_tab == Tab.Planets)
     {
         var sector = Board.Sectors.Count == 0 ? null : Board.Sectors[Math.Clamp(_sector, 0, Board.Sectors.Count - 1)];
         <div role="tabpanel" id="panel-planets" aria-labelledby="tab-planets">
@@ -345,68 +422,21 @@
                 <dt>Military fleets</dt><dd>@Board.Military.Fleets</dd>
                 <dt>Naval capacity used</dt><dd>@Board.Military.NavalCapacityUsed</dd>
                 <dt>Starbases and outposts</dt><dd>@Board.Military.Starbases</dd>
-                <dt>Civilian ships</dt>
-                <dd>
-                    @Board.Military.CivilianShips
-                    @if (Board.Military.IdleCivilianShips > 0)
-                    {
-                        <span class="tag warn">@Board.Military.IdleCivilianShips idle</span>
-                    }
-                </dd>
+                @* Construction and science always (none of either is worth seeing); other kinds only when there are some. *@
+                @foreach (var group in Board.Military.CivilianGroups.Where((g, i) => i < 2 || g.Ships > 0))
+                {
+                    <dt>@group.Label</dt>
+                    <dd>
+                        @group.Ships
+                        @if (group.Idle > 0)
+                        {
+                            <span class="tag warn">@group.Idle idle</span>
+                        }
+                    </dd>
+                }
             </dl>
         </section>
 
-        <section class="panel" aria-labelledby="threats-h">
-            <h3 id="threats-h">Threats</h3>
-            @if (Board.Threats.Count == 0)
-            {
-                <p class="muted">No known empire is both unfriendly and at least half our strength (as far as our intel shows).</p>
-            }
-            else
-            {
-                <ul class="rows">
-                    @foreach (var threat in Board.Threats)
-                    {
-                        <li>
-                            <span class="name">@threat.Name</span>
-                            <span class="tag @(threat.Ratio is null ? "" : threat.Ratio >= 1 ? "bad" : "warn")">@threat.Strength</span>
-                            <span class="muted small">@(threat.Power is { } power ? $"{BoardBuilder.Compact(power)} power" : "fleet not in our intel") · @threat.Reason</span>
-                        </li>
-                    }
-                </ul>
-            }
-        </section>
-
-        <section class="panel" aria-labelledby="diplo-h">
-            <h3 id="diplo-h">Diplomacy · @Board.Diplomacy.Count known</h3>
-            <ul class="rows">
-                @foreach (var line in _showAllDiplomacy ? Board.Diplomacy : Board.Diplomacy.Take(DiplomacyRows))
-                {
-                    <li>
-                        <span class="name">@line.Name</span>
-                        <span class="num @Tone(line.Opinion)" title="Their opinion of us">@BoardBuilder.Signed(line.Opinion)</span>
-                        @if (line.Category is { } category)
-                        {
-                            <span class="tag fallen">@category</span>
-                        }
-                        @if (line.IsRival)
-                        {
-                            <span class="tag bad">Rival</span>
-                        }
-                        @foreach (var agreement in line.Agreements.Where(a => !a.Equals("Rivalry", StringComparison.OrdinalIgnoreCase)))
-                        {
-                            <span class="tag">@agreement</span>
-                        }
-                    </li>
-                }
-            </ul>
-            @if (Board.Diplomacy.Count > DiplomacyRows)
-            {
-                <button type="button" class="link" @onclick="() => _showAllDiplomacy = !_showAllDiplomacy">
-                    @(_showAllDiplomacy ? "Show fewer" : $"Show all {Board.Diplomacy.Count}")
-                </button>
-            }
-        </section>
 
     </div>
     </div>
@@ -444,10 +474,8 @@
     private bool HasMarket => Board.Economy.Any(l => l.Market != 0);
     private bool HasStrategicMarket => Board.StrategicResources.Any(l => l.Market != 0);
 
-    private const int DiplomacyRows = 8;
 
     private List<BoardFlag> _attention = [];
-    private bool _showAllDiplomacy;
     private Tab _tab = Tab.Overview;
 
     /// <summary>The Research tab's show switch, kept here so it survives switching tabs.</summary>
@@ -498,7 +526,9 @@
         Overview,
         Research,
         Planets,
+        Diplomacy,
         Ideology,
+        Evolution,
         Plan,
         Alerts,
     }
@@ -544,7 +574,7 @@
         }
 
         // Everything reviewed: the tab goes away, and the board shows the overview. Likewise when the plan is unlinked.
-        if ((_tab == Tab.Alerts && !HasAlertsTab) || (_tab == Tab.Plan && Board.Plan is null) || (_tab == Tab.Ideology && Board.Ideology is null))
+        if ((_tab == Tab.Alerts && !HasAlertsTab) || (_tab == Tab.Plan && Board.Plan is null) || (_tab == Tab.Ideology && Board.Ideology is null) || (_tab == Tab.Evolution && Board.Evolution is null))
         {
             _tab = Tab.Overview;
         }

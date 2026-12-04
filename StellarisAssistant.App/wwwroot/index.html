@@ -1,5 +1,5 @@
-<!DOCTYPE html>
-<html lang="en">
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -17,6 +17,10 @@
         <a class="dismiss">Dismiss</a>
     </div>
 
+    <script>
+        // Settings › Appearance: switches the colour theme (the --sa-* blocks in css/app.css).
+        window.saSetTheme = theme => { document.documentElement.dataset.theme = theme; };
+    </script>
     <script src="_framework/blazor.webview.js"></script>
 </body>
 </html>

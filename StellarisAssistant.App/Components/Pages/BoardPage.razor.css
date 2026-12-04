@@ -20,11 +20,11 @@
     top: 0;
     border-radius: 4px;
     cursor: col-resize;
-    background: linear-gradient(to right, transparent 4px, #24304A 4px, #24304A 6px, transparent 6px);
+    background: linear-gradient(to right, transparent 4px, var(--sa-line) 4px, var(--sa-line) 6px, transparent 6px);
     touch-action: none;
 }
-.splitter:hover, .splitter.dragging { background: linear-gradient(to right, transparent 3px, #5EEAD4 3px, #5EEAD4 7px, transparent 7px); }
-.splitter:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 2px; }
+.splitter:hover, .splitter.dragging { background: linear-gradient(to right, transparent 3px, var(--sa-accent) 3px, var(--sa-accent) 7px, transparent 7px); }
+.splitter:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 2px; }
 
 .drag-capture { position: fixed; inset: 0; z-index: 50; cursor: col-resize; user-select: none; }
 
@@ -53,13 +53,13 @@
     margin-top: 12px;
     padding: 8px 12px;
     border-radius: 8px;
-    background: #2A1414;
-    border: 1px solid #6B2A2A;
-    color: #FCA5A5;
+    background: var(--sa-bad-bg);
+    border: 1px solid var(--sa-bad-line);
+    color: var(--sa-bad);
 }
 
-.btn:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 1px; }
-.empty a { color: #5EEAD4; }
+.btn:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 1px; }
+.empty a { color: var(--sa-accent); }
 
 .pinned {
     display: flex;
@@ -69,19 +69,19 @@
     margin: 0 0 12px;
     padding: 8px 12px;
     border-radius: 8px;
-    background: #12223A;
-    border: 1px solid #25456B;
-    color: #93C5FD;
+    background: var(--sa-info-bg);
+    border: 1px solid var(--sa-info-line);
+    color: var(--sa-info);
 }
 .btn {
     min-height: 30px;
     padding: 4px 12px;
     border-radius: 8px;
-    border: 1px solid #24304A;
-    background: #172036;
-    color: #E6EAF2;
+    border: 1px solid var(--sa-line);
+    background: var(--sa-surface-raised);
+    color: var(--sa-text);
     font: inherit;
     font-size: 13px;
     cursor: pointer;
 }
-.btn:hover { background: #1E2A45; }
+.btn:hover { background: var(--sa-surface-hover); }

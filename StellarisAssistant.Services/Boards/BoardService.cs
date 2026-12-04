@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Nodes;
+﻿using System.Text.Json;
+using System.Text.Json.Nodes;
 using StellarisAssistant.Board;
 using StellarisAssistant.Core;
 using StellarisAssistant.Parser.Localisation;
@@ -8,7 +9,11 @@ using StellarisAssistant.Services.Snapshots;
 
 namespace StellarisAssistant.Services.Boards;
 
-internal sealed class BoardService(ISnapshotService snapshots, IReferenceService references, IPlanService plans) : IBoardService
+internal sealed class BoardService(
+  ISnapshotService snapshots,
+  IReferenceService references,
+  IPlanService plans,
+  StellarisAssistant.Services.Evolution.IEvolutionService evolution) : IBoardService
 {
   // More than every technology in the game (683 in 4.6).
   private const int TechnologyLimit = 5000;
@@ -22,11 +27,37 @@ internal sealed class BoardService(ISnapshotService snapshots, IReferenceService
     if (atDate is null)
     {
       var current = await snapshots.GetCurrentStateAsync(gameId, cancellationToken);
-      return current is null ? null : await WithPlanAsync(BoardBuilder.Build(gameId, current.State, metrics, isHistorical: false, technologies, stored), current.State, cancellationToken);
+      return current is null ? null : await WithEvolutionAsync(await WithPlanAsync(BoardBuilder.Build(gameId, current.State, metrics, isHistorical: false, technologies, stored), current.State, cancellationToken), current.State, cancellationToken);
     }
 
     var historical = await snapshots.GetStateAtAsync(gameId, atDate, cancellationToken);
-    return historical is null ? null : await WithPlanAsync(BoardBuilder.Build(gameId, historical.State, metrics, isHistorical: true, technologies, stored), historical.State, cancellationToken);
+    return historical is null ? null : await WithEvolutionAsync(await WithPlanAsync(BoardBuilder.Build(gameId, historical.State, metrics, isHistorical: true, technologies, stored), historical.State, cancellationToken), historical.State, cancellationToken);
+  }
+
+  /// <summary>The board with the Adaptive Evolution tab, for an Evolutionary Predators game: pools from the traits' tags, gains from the roll log.</summary>
+  private async Task<SectorBoard> WithEvolutionAsync(SectorBoard board, JsonObject state, CancellationToken cancellationToken)
+  {
+    if (state["adaptive_evolution"] is not JsonObject section
+        || section.Deserialize<StellarisAssistant.Parser.Model.AdaptiveEvolution>(StateJson.Options) is not { } adaptive)
+    {
+      return board;
+    }
+
+    var traits = (await references.SearchAsync(null, RefKind.SpeciesTrait, TechnologyLimit, includeUnplayable: true, cancellationToken))
+      .Select(t => new EvolutionTrait(
+        t.Key,
+        t.Name,
+        t.Details["cost"] is JsonValue cost && double.TryParse(cost.ToJsonString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var points) ? (int)points : 0,
+        Strings(t.Details["tags"])))
+      .ToList();
+    var gains = (await evolution.GetGainsAsync(board.GameId, cancellationToken))
+      .Where(g => string.CompareOrdinal(g.GameDate, board.GameDate) <= 0) // a historical board shows the log up to its date
+      .Select(g => new EvolutionGainInput(g.TraitKey, g.GameDate, g.ByRoll))
+      .ToList();
+    var authority = (string?)state["empire"]?["authority_key"] ?? string.Empty;
+    var isGestalt = authority.Contains("hive", StringComparison.Ordinal) || authority.Contains("machine", StringComparison.Ordinal);
+
+    return board with { Evolution = EvolutionBuilder.Build(adaptive, traits, gains, isGestalt) };
   }
 
   /// <summary>The board with the Plan tab filled in, when the game follows a plan (the plan as it stands now, against this state).</summary>

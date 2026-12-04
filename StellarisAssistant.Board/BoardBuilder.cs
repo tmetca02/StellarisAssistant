@@ -60,6 +60,8 @@ public static class BoardBuilder
     {
       GameId = gameId,
       EmpireName = empire?.Name ?? (string?)state["meta"]?["name"] ?? "Unknown empire",
+      Government = empire is null ? null : new GovernmentSummary(empire.Government, empire.Authority, empire.Ethics, empire.Civics, empire.Origin),
+      Species = ReadKeyed<SpeciesInfo>(state, "species").Values.Select(s => new SpeciesLine(s.Name, s.Class, s.Traits)).ToList(),
       GameDate = date,
       IsHistorical = isHistorical,
       ComparedWith = previous?.GameDate,
@@ -314,7 +316,21 @@ public static class BoardBuilder
       ReadKeyed<Starbase>(state, "starbases").Count,
       civilians.Count,
       civilians.Count(s => s.IsIdle),
-      civilians.Count(s => s.IsSurveying));
+      civilians.Count(s => s.IsSurveying))
+    {
+      CivilianGroups =
+      [
+        Group("Construction ships", civilians.Where(s => s.Class == "Construction")),
+        Group("Science ships", civilians.Where(s => s.Class == "Science")),
+        Group("Other civilian ships", civilians.Where(s => s.Class is not ("Construction" or "Science"))),
+      ],
+    };
+
+    static CivilianGroup Group(string label, IEnumerable<CivilianShip> ships)
+    {
+      var list = ships.ToList();
+      return new CivilianGroup(label, list.Count, list.Count(s => s.IsIdle));
+    }
   }
 
   /// <summary>
@@ -419,12 +435,14 @@ public static class BoardBuilder
       Flag(FlagSeverity.Warning, $"Stability {Whole(planet.Stability)}");
     }
 
-    if (planet.FreeAmenities < 0)
+    // Colonists arrive short of amenities (and stability): normal until colonization completes, so it
+    // isn't a planet issue, as the alerts already treat it.
+    if (planet.FreeAmenities < 0 && !planet.IsColonizing)
     {
       Flag(FlagSeverity.Warning, $"Amenities {Whole(planet.FreeAmenities)}");
     }
 
-    if (planet.FreeHousing < 0)
+    if (planet.FreeHousing < 0 && !planet.IsColonizing)
     {
       Flag(FlagSeverity.Warning, $"Housing {Whole(planet.FreeHousing)}");
     }

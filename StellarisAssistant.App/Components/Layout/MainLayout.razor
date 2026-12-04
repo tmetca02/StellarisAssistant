@@ -4,6 +4,8 @@
 @inject AlertState AlertState
 @inject NavigationManager Navigation
 @inject LayoutPreferences Layout
+@inject IJSRuntime JS
+@inject Microsoft.Extensions.Options.IOptionsMonitor<AssistantOptions> Settings
 
 <div class="shell">
     <header class="topbar">
@@ -100,6 +102,31 @@
         }
     });
 
+    // ---------------------------------------------------------------- Theme
+
+    private string? _theme;
+    private IDisposable? _themeWatch;
+
+    /// <summary>Puts the chosen theme on the page once it's there, and again whenever the setting changes.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _themeWatch = Settings.OnChange((_, _) => InvokeAsync(ApplyThemeAsync));
+            await ApplyThemeAsync();
+        }
+    }
+
+    private async Task ApplyThemeAsync()
+    {
+        var theme = StellarisAssistant.UI.Themes.Normalize(Settings.CurrentValue.Theme);
+        if (theme != _theme)
+        {
+            _theme = theme;
+            await JS.InvokeVoidAsync("saSetTheme", theme);
+        }
+    }
+
     protected override void OnInitialized()
     {
         BoardState.LiveGameOpened += OnLiveGameOpened;
@@ -112,6 +139,7 @@
 
     public void Dispose()
     {
+        _themeWatch?.Dispose();
         BoardState.LiveGameOpened -= OnLiveGameOpened;
         BoardState.Changed -= OnChanged;
         AlertState.Changed -= OnChanged;

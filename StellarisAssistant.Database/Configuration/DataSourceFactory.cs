@@ -23,6 +23,7 @@ internal static class DataSourceFactory
     builder.MapEnum<AlertRuleStatus>("alert_rule_status");
     builder.MapEnum<AlertRuleSource>("alert_rule_source");
     builder.MapEnum<PlanKind>("plan_kind");
+    builder.MapEnum<GuideDocKind>("guide_doc_kind");
 
     return builder.Build();
   }

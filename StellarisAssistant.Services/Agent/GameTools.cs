@@ -10,6 +10,7 @@ using StellarisAssistant.Rules.Intel;
 using StellarisAssistant.Services.Alerts;
 using StellarisAssistant.Services.Boards;
 using StellarisAssistant.Services.Chat;
+using StellarisAssistant.Services.Guides;
 using StellarisAssistant.Services.Reference;
 using StellarisAssistant.Services.Snapshots;
 
@@ -36,6 +37,9 @@ public sealed class GameTools(
   /// <summary>Embeds search_reference queries for hybrid search; null searches by words only.</summary>
   public IQueryEmbedder? Embedder { get; init; }
 
+  /// <summary>The player's advisor docs (guides, wiki libraries, lessons) for search_guides; null when not available.</summary>
+  public IGuideLibraryService? Guides { get; init; }
+
   /// <summary>The saved chat this turn belongs to, recorded with any memory it creates.</summary>
   public long? ConversationId { get; init; }
 
@@ -49,7 +53,7 @@ public sealed class GameTools(
 
   public long GameId => gameId;
 
-  [Description("The player's empire as of the latest save: date, colonies and pops, monthly net and stockpile of every resource (market orders included and also shown on their own), months until a shrinking stockpile runs out, research output, fleets, and how many alerts are open.")]
+  [Description("The player's empire as of the latest save: its government and authority, ethics, civics and origin; its species with their species class and traits; date, colonies and pops, monthly net and stockpile of every resource (market orders included and also shown on their own), months until a shrinking stockpile runs out, research output, fleets, and how many alerts are open.")]
   public async Task<EmpireOverview> GetEmpireOverviewAsync(CancellationToken cancellationToken = default)
   {
     var board = await BoardAsync(cancellationToken);
@@ -60,6 +64,8 @@ public sealed class GameTools(
 
     return new EmpireOverview(
       board.EmpireName,
+      board.Government is { } g ? new GovernmentLine(g.Government, g.Authority, g.Ethics, g.Civics, g.Origin) : null,
+      board.Species.Select(s => new SpeciesSummary(s.Name, s.Class.Length > 0 ? s.Class : null, s.Traits)).ToList(),
       board.GameDate,
       board.Colonies,
       board.Pops,
@@ -70,7 +76,10 @@ public sealed class GameTools(
         : [],
       new ResearchSummary(Round(board.Research.Total), Round(board.Research.Physics), Round(board.Research.Society), Round(board.Research.Engineering)),
       new FleetSummary(board.Military.Fleets, Round(board.Military.Power), board.Military.NavalCapacityUsed, board.Military.Starbases,
-        board.Military.CivilianShips, board.Military.IdleCivilianShips),
+        board.Military.CivilianShips, board.Military.IdleCivilianShips)
+      {
+        CivilianByKind = board.Military.CivilianGroups.Where(g => g.Ships > 0).Select(g => $"{g.Label}: {g.Ships}{(g.Idle > 0 ? $" ({g.Idle} idle)" : "")}").ToList(),
+      },
       board.DeficitCharge > 0 || board.GameDeficitCharge > 0 ? Round(board.GameDeficitCharge ?? board.DeficitCharge) : null,
       live.Count(a => a.Status == AlertStatus.Open),
       live.Count(a => a.Status is AlertStatus.Open or AlertStatus.Acknowledged && a.Severity == AlertSeverity.Critical));
@@ -197,7 +206,7 @@ public sealed class GameTools(
       .ToList();
   }
 
-  [Description("Searches the game's reference data (Stellaris 4.6 species traits, civics, origins, ethics, authorities, technologies, traditions and ascension perks, and the game's stories: event chains such as the Precursors, special projects, archaeology sites, astral rifts and their events) by name, description or key, and returns each match's description and in-game effects. For an event or story, the effects list its goals, steps and choices with what each leads to; use get_event_story for the whole story in order.")]
+  [Description("Searches the game's reference data (Stellaris 4.6 species traits, civics, origins, ethics, authorities, technologies, traditions and ascension perks, and the game's stories: event chains such as the Precursors, special projects, archaeology sites, astral rifts and their events) by name, description or key, and returns each match's description and in-game effects; for a species trait also its cost, archetypes and, for phenotype traits, the species classes it belongs to (compare with the species classes in get_empire_overview). For an event or story, the effects list its goals, steps and choices with what each leads to; use get_event_story for the whole story in order.")]
   public async Task<IReadOnlyList<ReferenceSummary>> SearchReferenceAsync(
     [Description("Words to search for, e.g. \"rapid breeders\" or \"mineral output\".")] string query,
     [Description("Only one kind: species_trait, civic, origin, ethic, authority, technology, tradition_tree, tradition, ascension_perk, event_chain, special_project, archaeology_site, astral_rift or event. Omit for all.")] string? kind = null,
@@ -220,7 +229,75 @@ public sealed class GameTools(
         r.Key,
         r.Name,
         Shorten(r.Description, IsStory(r.Kind) ? 900 : 400),
-        r.Details["effects"] is JsonArray effects ? effects.Select(e => (string?)e).OfType<string>().ToList() : []))
+        r.Details["effects"] is JsonArray effects ? effects.Select(e => (string?)e).OfType<string>().ToList() : [])
+      {
+        Cost = r.Kind == RefKind.SpeciesTrait && r.Details["cost"] is JsonValue cost
+          && double.TryParse(cost.ToJsonString().Trim('"'), NumberStyles.Float, CultureInfo.InvariantCulture, out var points) ? (int)points : null,
+        SpeciesClasses = Texts(r.Details["species_class"]) is { Count: > 0 } classes ? classes.Select(Parser.Model.SpeciesClasses.Name).ToList() : null,
+        Archetypes = r.Kind == RefKind.SpeciesTrait && Texts(r.Details["allowed_archetypes"]) is { Count: > 0 } archetypes
+          ? archetypes.Select(a => DesignArchetype(a)).ToList()
+          : null,
+      })
+      .ToList();
+  }
+
+  private static List<string> Texts(JsonNode? node) => node switch
+  {
+    JsonArray list => list.Select(n => (string?)n).OfType<string>().ToList(),
+    JsonValue single when single.TryGetValue(out string? text) => [text],
+    _ => [],
+  };
+
+  /// <summary>BIOLOGICAL reads as Organic, as the game's species creator calls it.</summary>
+  private static string DesignArchetype(string key) => Rules.Design.DesignCatalog.Archetypes.FirstOrDefault(a => a.Key == key)?.Label
+    ?? Parser.Model.SpeciesClasses.Name(key);
+
+  [Description("Searches the player's advisor docs: guides on mechanics and strategy, the Stellaris wiki's pages (exact stats, tables, event options, and what the game files don't spell out, such as the Adaptive Evolution trait pools), the player's lessons from past games, and their past empire plans. Returns the best-matching sections with where they're from. The wiki pages were scraped for 4.5 and may predate 4.6: each result says its wiki version and whether the wiki flags it as outdated, and the version-change guides override older pages. For a game item's own definition and effects, search_reference is authoritative; for the live game, use the game tools.")]
+  public async Task<IReadOnlyList<GuideSummary>> SearchGuidesAsync(
+    [Description("Words to search for, e.g. \"adaptive evolution trait pool\" or \"early game alloys\".")] string query,
+    [Description("Only one kind: guide, wiki, lessons (the player's own heuristics from finished games) or plan (their past empire plans). Omit for all.")] string? kind = null,
+    [Description("How many sections, 1 to 8.")] int limit = 4,
+    CancellationToken cancellationToken = default)
+  {
+    GuideDocKind? docKind = null;
+    if (!string.IsNullOrWhiteSpace(kind))
+    {
+      docKind = Enum.TryParse<GuideDocKind>(kind.Trim(), ignoreCase: true, out var parsed)
+        ? parsed
+        : throw new ArgumentException($"Unknown kind '{kind}'. Use guide, wiki, lessons or plan.");
+    }
+
+    if (Guides is null || string.IsNullOrWhiteSpace(query))
+    {
+      return [];
+    }
+
+    float[]? embedding = null;
+    string? model = null;
+    if (Embedder?.Model is { } embeddingModel)
+    {
+      try
+      {
+        embedding = await Embedder.EmbedQueryAsync(query, cancellationToken);
+        model = embedding is null ? null : embeddingModel;
+      }
+      catch (Exception ex) when (ex is not OperationCanceledException)
+      {
+        embedding = null; // words alone still search
+      }
+    }
+
+    var results = await Guides.SearchAsync(query, embedding, model, docKind, Math.Clamp(limit, 1, 8), cancellationToken);
+    return results
+      .Select(r => new GuideSummary(
+        r.Title,
+        r.FileName,
+        r.Kind.ToString().ToLowerInvariant(),
+        r.Page.Length > 0 ? r.Page : null,
+        r.Heading.Length > 0 ? r.Heading : null,
+        r.WikiVersion,
+        r.PotentiallyOutdated,
+        r.Body))
       .ToList();
   }
 
@@ -420,6 +497,36 @@ public sealed class GameTools(
 
   // ---------------------------------------------------------------- Helpers
 
+  [Description("The Evolutionary Predators origin's Adaptive Evolution situation: progress, monthly gain and months to the next roll, rolls so far, the approach, any trait choice waiting, every pool (the choices a completed roll offers) with the traits it can still give and the ones the founder species already has, which species-class pools have their DNA, and the log of traits the founder gained with the pools each could have come from. The save doesn't record which pool a roll used. A roll adds a random trait from the chosen pool, ignoring the usual trait conflicts; traits tagged for genetic ascension only roll after it. Null outside Evolutionary Predators games.")]
+  public async Task<EvolutionSummary?> GetAdaptiveEvolutionAsync(CancellationToken cancellationToken = default)
+  {
+    if ((await BoardAsync(cancellationToken)).Evolution is not { } evolution)
+    {
+      return null;
+    }
+
+    return new EvolutionSummary(
+      evolution.FounderSpecies,
+      evolution.Approach,
+      Round(evolution.Progress),
+      Round(evolution.Target),
+      Round(evolution.LastMonthProgress),
+      evolution.MonthsToRoll,
+      evolution.RollsDone,
+      evolution.PendingChoices,
+      evolution.Pools
+        .Select(p => new EvolutionPoolSummary(
+          p.Label,
+          p.Tag,
+          p.IsSpeciesPool ? p.HasDna : null,
+          p.OfferedNow,
+          p.Traits.Where(t => !t.Owned && !t.NeedsGeneticAscension).Select(t => t.Name).ToList(),
+          p.Traits.Where(t => t.Owned).Select(t => t.Name).ToList(),
+          p.Traits.Where(t => !t.Owned && t.NeedsGeneticAscension).Select(t => t.Name).ToList()))
+        .ToList(),
+      evolution.Log.Select(l => new EvolutionGainSummary(l.GameDate, l.Trait, l.ByRoll, l.Pools)).ToList());
+  }
+
   private async Task<SectorBoard> BoardAsync(CancellationToken cancellationToken) =>
     await boards.BuildAsync(gameId, cancellationToken: cancellationToken)
       ?? throw new InvalidOperationException("No save of this game has been stored yet.");
@@ -550,6 +657,8 @@ public sealed class GameTools(
 
 public sealed record EmpireOverview(
   string Empire,
+  GovernmentLine? Government,
+  IReadOnlyList<SpeciesSummary> Species,
   string Date,
   int Colonies,
   long Pops,
@@ -564,13 +673,23 @@ public sealed record EmpireOverview(
 
 /// <param name="Market">The monthly market orders' part of Net (null without orders).</param>
 /// <param name="RunwayMonths">Months until the stockpile runs out at this net; null when it isn't shrinking.</param>
+/// <summary>The empire's government type, authority, ethics, civics and origin, by their in-game names (look them up with search_reference).</summary>
+public sealed record GovernmentLine(string Type, string Authority, IReadOnlyList<string> Ethics, IReadOnlyList<string> Civics, string Origin);
+
+/// <summary>One of the empire's species: its species class (null until the next save is read) and traits.</summary>
+public sealed record SpeciesSummary(string Name, string? SpeciesClass, IReadOnlyList<string> Traits);
+
 public sealed record ResourceLine(string Resource, string Name, double Net, double? Market, double Stored, double? RunwayMonths);
 
 public sealed record MarketOrderLine(string Resource, double BoughtPerMonth, double SoldPerMonth);
 
 public sealed record ResearchSummary(double Total, double Physics, double Society, double Engineering);
 
-public sealed record FleetSummary(int MilitaryFleets, double Power, long NavalCapacityUsed, int Starbases, int CivilianShips, int IdleCivilianShips);
+public sealed record FleetSummary(int MilitaryFleets, double Power, long NavalCapacityUsed, int Starbases, int CivilianShips, int IdleCivilianShips)
+{
+  /// <summary>"Construction ships: 3 (1 idle)", "Science ships: 2"...</summary>
+  public IReadOnlyList<string> CivilianByKind { get; init; } = [];
+}
 
 public sealed record PlanetSummary(
   string Name,
@@ -610,7 +729,59 @@ public sealed record MetricPoint(string Date, double Value);
 
 public sealed record AlertSummary(string Severity, string Status, string Title, string Detail, string Since, string? ResolvedAt);
 
-public sealed record ReferenceSummary(string Kind, string Key, string Name, string Description, IReadOnlyList<string> Effects);
+/// <param name="MonthsToNextRoll">At last month's gain; null when progress isn't moving.</param>
+/// <param name="PendingChoices">Pools a waiting trait choice offers; empty when none is waiting.</param>
+public sealed record EvolutionSummary(
+  string FounderSpecies,
+  string Approach,
+  double Progress,
+  double NextRollAt,
+  double GainPerMonth,
+  double? MonthsToNextRoll,
+  int RollsSoFar,
+  IReadOnlyList<string> PendingChoices,
+  IReadOnlyList<EvolutionPoolSummary> Pools,
+  IReadOnlyList<EvolutionGainSummary> Gained);
+
+/// <param name="HasDna">For a species-class pool: the empire holds its DNA, so it can be offered. Null for the others.</param>
+/// <param name="CanStillRoll">Traits the founder doesn't have yet.</param>
+/// <param name="AlreadyHave">Traits of the pool the founder has: a roll can't give them again.</param>
+/// <param name="AfterGeneticAscension">Traits that only roll once advanced gene modding is unlocked.</param>
+public sealed record EvolutionPoolSummary(
+  string Pool,
+  string Tag,
+  bool? HasDna,
+  bool OfferedNow,
+  IReadOnlyList<string> CanStillRoll,
+  IReadOnlyList<string> AlreadyHave,
+  IReadOnlyList<string> AfterGeneticAscension);
+
+/// <param name="ByRoll">The run count rose since the previous stored save; false means another source or before the log.</param>
+/// <param name="PossiblePools">The pools the trait is in: the roll used one of them.</param>
+public sealed record EvolutionGainSummary(string Date, string Trait, bool ByRoll, IReadOnlyList<string> PossiblePools);
+
+/// <summary>A section of the player's advisor docs.</summary>
+/// <param name="Kind">guide, wiki, lessons (the player's own heuristics) or plan (a past empire plan).</param>
+/// <param name="Page">The wiki page, for a wiki library's section.</param>
+/// <param name="Section">The headings above the text.</param>
+/// <param name="WikiVersion">The game version the wiki page was last checked for.</param>
+/// <param name="PotentiallyOutdated">The wiki itself flags the page as possibly out of date.</param>
+public sealed record GuideSummary(string Doc, string File, string Kind, string? Page, string? Section, string? WikiVersion, bool PotentiallyOutdated, string Text);
+
+public sealed record ReferenceSummary(string Kind, string Key, string Name, string Description, IReadOnlyList<string> Effects)
+{
+  /// <summary>A species trait's cost in trait points.</summary>
+  public int? Cost { get; init; }
+
+  /// <summary>
+  /// The species classes a trait belongs to (phenotype traits: Camouflage is Aquatic, Arthropoid and
+  /// Reptilian); null for a trait any class can take. Evolutionary Predators can gain traits of other classes.
+  /// </summary>
+  public IReadOnlyList<string>? SpeciesClasses { get; init; }
+
+  /// <summary>The species archetypes a trait is for (Organic, Lithoid, Machine...).</summary>
+  public IReadOnlyList<string>? Archetypes { get; init; }
+}
 
 /// <summary>What the player is in the middle of: chains, projects, digs, rifts and situations.</summary>
 public sealed record EventProgress(

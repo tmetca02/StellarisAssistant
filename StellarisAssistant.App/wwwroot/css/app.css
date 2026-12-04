@@ -1,27 +1,177 @@
+﻿/* Themes. Every colour in the app's stylesheets is one of these roles (--sa-*), so a theme is a block
+   of values. The page's data-theme attribute picks one (Settings › Appearance); Dark is the default.
+   A theme can also set the font and, for Star Trek, shapes (see the end of this file). */
+
+@font-face {
+    font-family: "Antonio";
+    src: url("../_content/StellarisAssistant.UI/fonts/antonio-latin-wght-normal.woff2") format("woff2");
+    font-weight: 100 700;
+    font-display: swap;
+}
+
+:root, [data-theme="dark"] {
+    --sa-bg: #0A0F1C;
+    --sa-surface: #111829;
+    --sa-surface-sunken: #0D1324;
+    --sa-surface-tint: #0F1B2E;
+    --sa-surface-raised: #172036;
+    --sa-surface-hover: #1E2A45;
+    --sa-line: #24304A;
+    --sa-line-soft: #1A2338;
+    --sa-line-strong: #33415F;
+    --sa-text: #E6EAF2;
+    --sa-text-2: #C9D2E3;
+    --sa-muted: #9AA6BF;
+    --sa-faint: #7D89A3;
+    --sa-accent: #5EEAD4;
+    --sa-accent-text: #99F6E4;
+    --sa-accent-text-strong: #CCFBF1;
+    --sa-accent-bg: #0F2E2B;
+    --sa-accent-bg-soft: #10222A;
+    --sa-accent-bg-strong: #164E48;
+    --sa-accent-line: #2B5D58;
+    --sa-info: #93C5FD;
+    --sa-info-bg: #12223A;
+    --sa-info-line: #25456B;
+    --sa-good-bg: #0F2A1E;
+    --sa-warn: #FCD34D;
+    --sa-warn-strong: #F59E0B;
+    --sa-warn-bg: #2A1E10;
+    --sa-warn-line: #5A4220;
+    --sa-bad: #FCA5A5;
+    --sa-bad-text: #FECACA;
+    --sa-bad-bg: #2A1414;
+    --sa-bad-bg-strong: #3A1414;
+    --sa-bad-line: #6B2A2A;
+    --sa-bad-strong: #B91C1C;
+    --sa-neg: #FDBA74;
+    --sa-purple: #C4B5FD;
+    --sa-purple-bg: #221A33;
+    --sa-purple-line: #4A3A6B;
+    --sa-font: "Segoe UI", Inter, system-ui, sans-serif;
+    color-scheme: dark;
+}
+
+[data-theme="light"] {
+    --sa-bg: #EEF1F6;
+    --sa-surface: #FFFFFF;
+    --sa-surface-sunken: #F5F7FB;
+    --sa-surface-tint: #EEF4FB;
+    --sa-surface-raised: #E9EEF5;
+    --sa-surface-hover: #DCE4EF;
+    --sa-line: #C9D2E0;
+    --sa-line-soft: #E1E6EE;
+    --sa-line-strong: #A9B5C8;
+    --sa-text: #111827;
+    --sa-text-2: #253047;
+    --sa-muted: #55607A;
+    --sa-faint: #646E82;
+    --sa-accent: #0F766E;
+    --sa-accent-text: #0F766E;
+    --sa-accent-text-strong: #134E4A;
+    --sa-accent-bg: #D7F3EE;
+    --sa-accent-bg-soft: #E8F7F4;
+    --sa-accent-bg-strong: #B5E6DD;
+    --sa-accent-line: #7CC7BB;
+    --sa-info: #1D4ED8;
+    --sa-info-bg: #E3ECFC;
+    --sa-info-line: #9DB7EC;
+    --sa-good-bg: #E1F3E8;
+    --sa-warn: #8A4B06;
+    --sa-warn-strong: #C2680A;
+    --sa-warn-bg: #FCF1D7;
+    --sa-warn-line: #E2BD6B;
+    --sa-bad: #B42318;
+    --sa-bad-text: #7A1A12;
+    --sa-bad-bg: #FDECEA;
+    --sa-bad-bg-strong: #F8D3CF;
+    --sa-bad-line: #E59A92;
+    --sa-bad-strong: #D92D20;
+    --sa-neg: #B54708;
+    --sa-purple: #6941C6;
+    --sa-purple-bg: #F1ECFC;
+    --sa-purple-line: #C3B3F1;
+    color-scheme: light;
+}
+
+[data-theme="star-trek"] {
+    --sa-bg: #000000;
+    --sa-surface: #08070C;
+    --sa-surface-sunken: #000000;
+    --sa-surface-tint: #0B0A14;
+    --sa-surface-raised: #1A1222;
+    --sa-surface-hover: #2B1F36;
+    --sa-line: #4A3557;
+    --sa-line-soft: #251A2C;
+    --sa-line-strong: #9977AA;
+    --sa-text: #FFD9B3;
+    --sa-text-2: #F5C99E;
+    --sa-muted: #C9A0DC;
+    --sa-faint: #9A7FB0;
+    --sa-accent: #FF9900;
+    --sa-accent-text: #FFCC66;
+    --sa-accent-text-strong: #FFE2A8;
+    --sa-accent-bg: #3A2300;
+    --sa-accent-bg-soft: #1F1400;
+    --sa-accent-bg-strong: #5C3800;
+    --sa-accent-line: #CC7A00;
+    --sa-info: #99CCFF;
+    --sa-info-bg: #0B1A2E;
+    --sa-info-line: #5577AA;
+    --sa-good-bg: #16240F;
+    --sa-warn: #FFCC66;
+    --sa-warn-strong: #FF9900;
+    --sa-warn-bg: #2E2008;
+    --sa-warn-line: #AA8033;
+    --sa-bad: #FF7777;
+    --sa-bad-text: #FFBBBB;
+    --sa-bad-bg: #2E0B0B;
+    --sa-bad-bg-strong: #481111;
+    --sa-bad-line: #B05555;
+    --sa-bad-strong: #CC3333;
+    --sa-neg: #FF9966;
+    --sa-purple: #CC99FF;
+    --sa-purple-bg: #1C1230;
+    --sa-purple-line: #7A5FAA;
+    --sa-font: "Antonio", "Arial Narrow", "Segoe UI", sans-serif;
+    color-scheme: dark;
+}
+
 html, body {
     margin: 0;
-    background: #0A0F1C;
-    color: #E6EAF2;
-    font-family: "Segoe UI", Inter, system-ui, sans-serif;
+    background: var(--sa-bg);
+    color: var(--sa-text);
+    font-family: var(--sa-font);
     font-size: 14px;
 }
 
 h1 { font-size: 26px; margin: 0 0 12px; }
 h2 { font-size: 18px; margin: 0 0 12px; }
-a { color: #5EEAD4; }
-.muted { color: #9AA6BF; }
+a { color: var(--sa-accent); }
+.muted { color: var(--sa-muted); }
 
 .card {
-    background: #111829;
-    border: 1px solid #24304A;
+    background: var(--sa-surface);
+    border: 1px solid var(--sa-line);
     border-radius: 14px;
     padding: 20px;
     max-width: 900px;
     margin-top: 20px;
 }
 
+/* A card holding several settings parts (Settings › General): it takes a whole row of the page's grid,
+   and its parts flow into columns of their own. */
+.card.wide { grid-column: 1 / -1; }
+.card-parts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+    gap: 20px 32px;
+    align-items: start;
+}
+.card-part h3 { font-size: 15px; margin: 0 0 10px; color: var(--sa-text-2); }
+
 .about { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
-.about dt { color: #9AA6BF; }
+.about dt { color: var(--sa-muted); }
 .about dd { margin: 0; }
 
 #blazor-error-ui {
@@ -31,9 +181,185 @@ a { color: #5EEAD4; }
     left: 0;
     right: 0;
     padding: 10px 20px;
-    background: #2A1E10;
-    color: #FDBA74;
+    background: var(--sa-warn-bg);
+    color: var(--sa-neg);
     z-index: 1000;
 }
 
 #blazor-error-ui .dismiss { cursor: pointer; float: right; margin-left: 12px; }
+
+/* ==========================================================================================
+   Star Trek shapes: the starship control-panel look. Only with data-theme="star-trek"; html[...]
+   outranks the components' scoped styles. The side menu and the top bar meet in a rounded elbow,
+   menu entries are stacked colour blocks, tabs and buttons are pills, and panels carry a coloured
+   edge bar instead of a border. Colours below are the theme's own, not roles: the blocks need them.
+   ========================================================================================== */
+html[data-theme="star-trek"] {
+    --st-orange: #FF9900;
+    --st-peach: #FFCC99;
+    --st-lavender: #CC99CC;
+    --st-violet: #9999FF;
+    --st-blue: #99CCFF;
+    --st-tan: #FFCC66;
+    --st-red: #DD6666;
+    --st-ink: #000000;
+    --st-rail: 200px;
+}
+
+html[data-theme="star-trek"] body { letter-spacing: 0.02em; }
+html[data-theme="star-trek"] :is(h1, h2, h3, h4, .brand, .tab, .subtab, .btn, .show-btn, .rail-link, .rail-toggle, .badge, thead th) {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+html[data-theme="star-trek"] :is(h1, h2) { color: var(--st-orange); font-weight: 500; }
+html[data-theme="star-trek"] :is(h3, h4) { color: var(--st-peach); font-weight: 500; }
+
+/* ---- Frame: the app name is the top of an elbow that runs down into the side menu. ---- */
+html[data-theme="star-trek"] .topbar {
+    background: var(--st-ink);
+    border-bottom: none;
+    padding: 10px 20px 6px 0;
+    gap: 12px;
+    align-items: stretch;
+}
+html[data-theme="star-trek"] .brand {
+    box-sizing: border-box;
+    flex: 0 0 var(--st-rail); /* as wide as the menu's blocks below it */
+    padding: 16px 14px 4px;
+    background: var(--st-orange);
+    color: var(--st-ink);
+    border-top-left-radius: 36px;
+    text-align: right;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
+}
+html[data-theme="star-trek"] .status { align-self: flex-end; color: var(--st-peach); }
+html[data-theme="star-trek"] .topbar::after {
+    content: "";
+    order: 3;
+    flex: 1 1 auto;
+    align-self: flex-end;
+    height: 14px;
+    margin-bottom: 4px;
+    background: var(--st-violet);
+    border-radius: 0 999px 999px 0;
+}
+html[data-theme="star-trek"] .badge { order: 4; margin-left: 0; align-self: center; border: none; color: var(--st-ink); background: var(--st-blue); }
+html[data-theme="star-trek"] .badge.warning { background: var(--st-tan); }
+html[data-theme="star-trek"] .badge.critical { background: var(--st-red); }
+
+html[data-theme="star-trek"] .rail {
+    flex-basis: var(--st-rail);
+    gap: 4px;
+    padding: 0 12px 12px 0;
+    border-right: none;
+    background: var(--st-ink);
+}
+html[data-theme="star-trek"] .shell:has(.rail.collapsed) { --st-rail: 64px; }
+html[data-theme="star-trek"] .shell:has(.rail.collapsed) .brand { color: transparent; }
+html[data-theme="star-trek"] .rail.collapsed { flex-basis: var(--st-rail); }
+
+/* The elbow's downstroke: the collapse button, in the same orange as the name above it. */
+html[data-theme="star-trek"] .rail-toggle {
+    align-self: stretch;
+    min-height: 34px;
+    margin: 0 0 4px;
+    border: none;
+    border-radius: 0;
+    background: var(--st-orange);
+    color: var(--st-ink);
+    text-align: right;
+    padding: 0 12px;
+}
+html[data-theme="star-trek"] .rail-toggle:hover { background: var(--st-tan); color: var(--st-ink); }
+/* The layout's scoped ".rail.collapsed .rail-toggle" centres the button; keep it a full-width block here. */
+html[data-theme="star-trek"] .rail.collapsed .rail-toggle { align-self: stretch; text-align: center; padding: 0; }
+
+html[data-theme="star-trek"] .rail-link {
+    justify-content: flex-end;
+    align-items: flex-end;
+    min-height: 34px;
+    padding: 16px 12px 4px;
+    border-radius: 0;
+    color: var(--st-ink);
+    font-weight: 600;
+    background: var(--st-peach);
+}
+html[data-theme="star-trek"] .rail-link:nth-of-type(6n+2) { background: var(--st-lavender); }
+html[data-theme="star-trek"] .rail-link:nth-of-type(6n+3) { background: var(--st-violet); }
+html[data-theme="star-trek"] .rail-link:nth-of-type(6n+4) { background: var(--st-tan); }
+html[data-theme="star-trek"] .rail-link:nth-of-type(6n+5) { background: var(--st-blue); }
+html[data-theme="star-trek"] .rail-link:nth-of-type(6n+6) { background: var(--st-lavender); }
+html[data-theme="star-trek"] .rail-link:hover { background: var(--sa-text); color: var(--st-ink); }
+html[data-theme="star-trek"] .rail-link.active { background: var(--st-orange); color: var(--st-ink); box-shadow: inset -8px 0 0 var(--st-ink); }
+html[data-theme="star-trek"] .rail-link .icon { stroke-width: 2.2; }
+html[data-theme="star-trek"] .nav-badge { background: var(--st-ink); color: var(--st-orange); }
+
+/* The menu ends in a long bar rounded at the bottom. */
+html[data-theme="star-trek"] .rail::after {
+    content: "";
+    flex: 1 1 auto;
+    min-height: 48px;
+    background: var(--st-lavender);
+    border-bottom-left-radius: 36px;
+}
+
+/* Portrait or narrow monitors: the menu is a row of pills under a plain top bar. */
+@media (max-width: 900px), (orientation: portrait) {
+    html[data-theme="star-trek"] .brand { flex: 0 0 auto; padding: 6px 20px; border-radius: 0 999px 999px 0; }
+    html[data-theme="star-trek"] .shell:has(.rail.collapsed) .brand { color: var(--st-ink); }
+    html[data-theme="star-trek"] .rail, html[data-theme="star-trek"] .rail.collapsed { flex-basis: auto; padding: 8px 12px; gap: 6px; }
+    html[data-theme="star-trek"] .rail-link { padding: 6px 14px; align-items: center; border-radius: 999px; box-shadow: none; }
+    html[data-theme="star-trek"] .rail-link.active { box-shadow: none; }
+    html[data-theme="star-trek"] :is(.rail, .rail.collapsed) .rail-toggle { align-self: center; border-radius: 999px; min-height: 30px; padding: 0 12px; }
+    html[data-theme="star-trek"] .rail::after { display: none; }
+}
+
+/* ---- Tabs and buttons: pills. ---- */
+html[data-theme="star-trek"] .tabs { border-bottom: none; gap: 6px; flex-wrap: wrap; }
+html[data-theme="star-trek"] .tab {
+    border: none;
+    border-radius: 999px;
+    padding: 6px 18px;
+    background: var(--st-violet);
+    color: var(--st-ink);
+    font-weight: 600;
+}
+html[data-theme="star-trek"] .tab:hover { background: var(--st-blue); color: var(--st-ink); }
+html[data-theme="star-trek"] .tab[aria-selected="true"] { background: var(--st-orange); color: var(--st-ink); border-bottom: none; }
+html[data-theme="star-trek"] .tab .count { background: var(--st-ink); border-color: var(--st-ink); color: var(--st-tan); }
+
+html[data-theme="star-trek"] :is(.btn, .subtab, .show-btn, .year, .step-link) {
+    border: none;
+    border-radius: 999px;
+    background: var(--st-lavender);
+    color: var(--st-ink);
+    font-weight: 600;
+}
+html[data-theme="star-trek"] :is(.btn, .subtab, .show-btn, .year, .step-link):hover:not(:disabled) { background: var(--st-peach); color: var(--st-ink); }
+html[data-theme="star-trek"] .btn.primary { background: var(--st-orange); color: var(--st-ink); }
+html[data-theme="star-trek"] .btn.danger { background: var(--st-red); color: var(--st-ink); }
+html[data-theme="star-trek"] :is(.subtab, .show-btn, .year, .step-link)[aria-selected="true"],
+html[data-theme="star-trek"] :is(.show-btn)[aria-checked="true"],
+html[data-theme="star-trek"] :is(.year)[aria-pressed="true"],
+html[data-theme="star-trek"] .step-link.current { background: var(--st-orange); color: var(--st-ink); box-shadow: none; }
+html[data-theme="star-trek"] .show { border: none; gap: 4px; }
+html[data-theme="star-trek"] .show-btn + .show-btn { border-left: none; }
+html[data-theme="star-trek"] .subtab .muted, html[data-theme="star-trek"] .step-link .number { color: var(--st-ink); background: transparent; }
+
+/* ---- Panels: a coloured edge bar with rounded ends instead of a border. ---- */
+html[data-theme="star-trek"] :is(.panel, .card, .col, .area-col, .editor, .step, .advisor, .check-panel, .sector, .headline) {
+    border: none;
+    border-left: 12px solid var(--st-lavender);
+    border-radius: 18px 0 0 18px;
+    background: var(--sa-surface);
+}
+html[data-theme="star-trek"] :is(.grid, .columns, .areas, .settings) > :nth-child(4n+2) { border-left-color: var(--st-peach); }
+html[data-theme="star-trek"] :is(.grid, .columns, .areas, .settings) > :nth-child(4n+3) { border-left-color: var(--st-violet); }
+html[data-theme="star-trek"] :is(.grid, .columns, .areas, .settings) > :nth-child(4n+4) { border-left-color: var(--st-tan); }
+html[data-theme="star-trek"] .headline { border-left-color: var(--st-orange); }
+html[data-theme="star-trek"] .sector-head { background: transparent; border-bottom: 2px solid var(--st-peach); }
+html[data-theme="star-trek"] .area-head { background: transparent; border-bottom: 2px solid var(--st-peach); }
+html[data-theme="star-trek"] .bar > span, html[data-theme="star-trek"] .bar span { background: var(--st-orange); }

@@ -114,6 +114,31 @@ public sealed class BoardState(
     /// <summary>Back to the latest save.</summary>
     public Task ShowLiveAsync() => RebuildAsync();
 
+    /// <summary>
+    /// A game was deleted: stop showing or following it. The board goes blank (as at startup) until
+    /// another game is picked or a save arrives; alerts and chat follow and clear.
+    /// </summary>
+    public void ForgetGame(long gameId)
+    {
+        if (LiveGameId == gameId)
+        {
+            LiveGameId = null;
+            LiveSaveDate = null;
+        }
+
+        if (GameId == gameId)
+        {
+            GameId = null;
+            Board = null;
+            IsPinned = false;
+            LatestSaveDate = null;
+            LatestSaveAt = null;
+            Error = null;
+        }
+
+        Notify();
+    }
+
     private void OnSaveIngested(SaveIngestResult result)
     {
         if (result.GameId is not { } gameId || result.Outcome is not (SaveIngestOutcome.Stored or SaveIngestOutcome.Duplicate))

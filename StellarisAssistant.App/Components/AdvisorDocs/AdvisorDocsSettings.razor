@@ -1,0 +1,166 @@
+﻿@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Options
+@using StellarisAssistant.AI
+@using StellarisAssistant.Core
+@using StellarisAssistant.Services.Guides
+@implements IDisposable
+@inject IOptionsMonitor<AssistantOptions> Options
+@inject IOptionsMonitor<AiOptions> AiOptions
+@inject AdvisorDocsService Docs
+@inject FolderPicker Folders
+@inject IServiceScopeFactory Scopes
+
+@* Settings › General › Advisor docs. The folder is saved as soon as it's picked (not with the page's Save
+   button); saving it starts an import. *@
+<div class="card-part" role="group" aria-labelledby="advisor-h">
+    <h3 id="advisor-h">Advisor docs</h3>
+    <p class="hint">
+        Markdown guides and wiki libraries the AI searches with its search_guides tool, for what the game files
+        don't say (the Adaptive Evolution pools, strategy, your lessons from past games). Point this at the folder
+        holding them: loose .md files and .md files inside .zip files are both read, and a loose file wins over a
+        zipped one of the same name. Only new or changed files are imported again.
+    </p>
+    <label for="advisor-folder">Folder</label>
+    <div class="row">
+        <input id="advisor-folder" class="grow" @bind="_folder" @bind:event="oninput" placeholder="E:\Projects\StellarisAssistant\Advisor Docs" />
+        <button type="button" class="btn" @onclick="BrowseAsync" disabled="@_busy">Browse…</button>
+        <button type="button" class="btn" @onclick="SaveAsync" disabled="@(_busy || _folder.Trim() == Options.CurrentValue.AdvisorDocsFolder.Trim())">Save</button>
+        <button type="button" class="btn" @onclick="ImportAsync" disabled="@(_busy || Docs.Status.Importing || Options.CurrentValue.AdvisorDocsFolder.Trim().Length == 0)">Import now</button>
+    </div>
+
+    @switch (Docs.Status)
+    {
+        case { Importing: true }:
+            <p class="hint" role="status">Importing…</p>
+            break;
+        case { Error: { } error }:
+            <p class="bad small" role="alert">Couldn't import the advisor docs: @error</p>
+            break;
+        case { Result: { } result, At: { } at }:
+            <p class="hint" role="status">
+                Imported @at.ToLocalTime().ToString("HH:mm"): @result.Imported new or changed (@result.Sections.ToString("N0") sections),
+                @result.Unchanged unchanged@(result.Removed > 0 ? $", {result.Removed} removed (no longer in the folder)" : "").
+            </p>
+            break;
+    }
+
+    @if (_saveError is { } saveError)
+    {
+        <p class="bad small" role="alert">@saveError</p>
+    }
+
+    @if (_docs.Count > 0)
+    {
+        <details class="docs">
+            <summary>@_docs.Count docs · @_docs.Sum(d => d.SectionCount).ToString("N0") sections@(EmbeddingModel is not null ? $" · {_docs.Sum(d => d.EmbeddedCount):N0} embedded" : "")</summary>
+            <table>
+                <thead>
+                    <tr><th>Doc</th><th>Kind</th><th class="num">Sections</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var doc in _docs)
+                    {
+                        <tr>
+                            <td><span class="title">@doc.Title</span> <span class="file">@doc.FileName</span></td>
+                            <td>@KindLabel(doc.Kind)</td>
+                            <td class="num">@doc.SectionCount.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </details>
+    }
+</div>
+
+@code {
+    private string _folder = string.Empty;
+    private bool _busy;
+    private string? _saveError;
+    private IReadOnlyList<GuideDocInfo> _docs = [];
+
+    private string? EmbeddingModel => ReferenceEmbedder.ModelFor(AiOptions.CurrentValue);
+
+    private static string KindLabel(GuideDocKind kind) => kind switch
+    {
+        GuideDocKind.Wiki => "Wiki library",
+        GuideDocKind.Lessons => "Your lessons",
+        GuideDocKind.Plan => "Your empire plan",
+        _ => "Guide",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _folder = Options.CurrentValue.AdvisorDocsFolder;
+        Docs.Changed += OnChanged;
+        await LoadDocsAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        if (!Docs.Status.Importing)
+        {
+            await LoadDocsAsync();
+        }
+
+        StateHasChanged();
+    });
+
+    private async Task LoadDocsAsync()
+    {
+        try
+        {
+            await using var scope = Scopes.CreateAsyncScope();
+            _docs = await scope.ServiceProvider.GetRequiredService<IGuideLibraryService>().GetDocsAsync(EmbeddingModel);
+        }
+        catch (Exception)
+        {
+            _docs = []; // the database isn't ready yet; the import's own status says more
+        }
+    }
+
+    private async Task BrowseAsync()
+    {
+        if (await Folders.PickAsync("Advisor Docs folder", _folder) is { } picked)
+        {
+            _folder = picked;
+            await SaveAsync();
+        }
+    }
+
+    /// <summary>Writes the folder to the user settings file; the settings reload starts the import.</summary>
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        _saveError = null;
+        try
+        {
+            var folder = _folder.Trim();
+            await StellarisAssistant.App.Services.UserSettingsFile.UpdateAsync(root =>
+                StellarisAssistant.App.Services.UserSettingsFile.Section(root, AssistantOptions.SectionName)["AdvisorDocsFolder"] = folder,
+                CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _saveError = $"Couldn't save the folder: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ImportAsync()
+    {
+        _busy = true;
+        try
+        {
+            await Docs.ImportAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose() => Docs.Changed -= OnChanged;
+}

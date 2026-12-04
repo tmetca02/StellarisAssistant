@@ -28,6 +28,8 @@ public static class ServiceCollectionExtensions
     services.AddScoped<ISaveIngester, SaveIngester>();
     services.AddScoped<IBoardService, BoardService>();
     services.AddScoped<IReferenceService, ReferenceService>();
+    services.AddScoped<StellarisAssistant.Services.Evolution.IEvolutionService, StellarisAssistant.Services.Evolution.EvolutionService>();
+    services.AddScoped<StellarisAssistant.Services.Guides.IGuideLibraryService, StellarisAssistant.Services.Guides.GuideLibraryService>();
     services.AddScoped<IAlertService, AlertService>();
     services.AddScoped<IAlertRuleService, AlertRuleService>();
     services.AddScoped<StellarisAssistant.Services.Plans.IPlanService, StellarisAssistant.Services.Plans.PlanService>();

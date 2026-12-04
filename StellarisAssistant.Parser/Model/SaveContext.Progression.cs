@@ -125,7 +125,7 @@ public sealed partial class SaveContext
         return new SpeciesInfo(
           s.Id,
           RenderName(s.Node.Get("name")),
-          speciesClass is "MACHINE" or "ROBOT" ? LocalisationTable.Pretty(speciesClass.ToLowerInvariant()) : string.Empty,
+          SpeciesClasses.Name(speciesClass),
           traitKeys.Select(Translate).ToList(),
           traitKeys,
           SpeciesRights(s.Id));

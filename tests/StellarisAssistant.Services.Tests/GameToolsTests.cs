@@ -148,6 +148,16 @@ public class GameToolsTests
   }
 
   [Fact]
+  public async Task Reference_search_gives_a_traits_cost_archetypes_and_species_classes()
+  {
+    var trait = Assert.Single(await Tools().SearchReferenceAsync("rapid"));
+
+    Assert.Equal(2, trait.Cost);
+    Assert.Equal(["Organic", "Lithoid"], trait.Archetypes);
+    Assert.Equal(["Aquatic", "Arthropoid", "Reptilian"], trait.SpeciesClasses);
+  }
+
+  [Fact]
   public async Task Reference_search_rejects_unknown_kinds()
   {
     Assert.Single(await Tools().SearchReferenceAsync("rapid", "species_trait"));
@@ -364,7 +374,13 @@ public class GameToolsTests
       Task.FromResult<IReadOnlyList<ReferenceSearchResult>>(
       [
         new ReferenceSearchResult(1, RefKind.SpeciesTrait, "trait_rapid_breeders", "Rapid Breeders", "Breeds fast.",
-          new JsonObject { ["effects"] = new JsonArray("+10% Pop Growth Speed") }, 1),
+          new JsonObject
+          {
+            ["effects"] = new JsonArray("+10% Pop Growth Speed"),
+            ["cost"] = 2,
+            ["allowed_archetypes"] = new JsonArray("BIOLOGICAL", "LITHOID"),
+            ["species_class"] = new JsonArray("AQUATIC", "ART", "REP"),
+          }, 1),
       ]);
 
     /// <summary>What GetAsync finds, by kind and key.</summary>

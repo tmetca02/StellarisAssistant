@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Options;
+﻿using Microsoft.Extensions.Options;
 using StellarisAssistant.App.Services;
 using StellarisAssistant.Board;
 using StellarisAssistant.Core;
@@ -15,13 +15,17 @@ public sealed class LiveBoardFeed : ILiveBoard, IDisposable
     private readonly BoardState _board;
     private readonly AlertState _alerts;
     private readonly IOptionsMonitor<AssistantOptions> _options;
+    private readonly IDisposable? _themeWatch;
 
     public LiveBoardFeed(BoardState board, AlertState alerts, IOptionsMonitor<AssistantOptions> options)
     {
         (_board, _alerts, _options) = (board, alerts, options);
         _board.Changed += Raise;
         _alerts.Changed += Raise;
+        _themeWatch = _options.OnChange(_ => Raise());
     }
+
+    public string Theme => UI.Themes.Normalize(_options.CurrentValue.Theme);
 
     public SectorBoard? Board => _board.Board;
     public bool IsBuilding => _board.IsBuilding;
@@ -46,5 +50,6 @@ public sealed class LiveBoardFeed : ILiveBoard, IDisposable
     {
         _board.Changed -= Raise;
         _alerts.Changed -= Raise;
+        _themeWatch?.Dispose();
     }
 }

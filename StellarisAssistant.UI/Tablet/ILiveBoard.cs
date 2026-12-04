@@ -1,4 +1,4 @@
-using StellarisAssistant.Board;
+﻿using StellarisAssistant.Board;
 using StellarisAssistant.Core;
 
 namespace StellarisAssistant.UI.Tablet;
@@ -24,7 +24,10 @@ public interface ILiveBoard
     bool IncludeResolved { get; }
     string? AlertsError { get; }
 
-    /// <summary>Raised (on any thread) when the board or the alerts change.</summary>
+    /// <summary>The colour theme chosen on the desktop (<see cref="Themes"/>).</summary>
+    string Theme { get; }
+
+    /// <summary>Raised (on any thread) when the board, the alerts or the theme change.</summary>
     event Action? Changed;
 
     Task ReloadAlertsAsync();

@@ -1,0 +1,48 @@
+﻿@using Microsoft.Extensions.Options
+@using StellarisAssistant.UI
+@inject IOptionsMonitor<AssistantOptions> Options
+
+@* Settings › General › Appearance. Saved as soon as it's picked (not with the page's Save button): the
+   window and any connected tablet switch at once. *@
+<div class="card-part" role="group" aria-labelledby="appearance-h">
+    <h3 id="appearance-h">Appearance</h3>
+    <label for="theme">Theme</label>
+    <select id="theme" value="@Themes.Normalize(Options.CurrentValue.Theme)" @onchange="SaveAsync" disabled="@_busy">
+        @foreach (var (key, label) in Themes.All)
+        {
+            <option value="@key">@label</option>
+        }
+    </select>
+    <p class="hint">Applies to this window and to the tablet page.</p>
+    @if (_error is { } error)
+    {
+        <p class="bad small" role="alert">@error</p>
+    }
+</div>
+
+@code {
+    private bool _busy;
+    private string? _error;
+
+    /// <summary>Writes the theme to the user settings file; the settings reload applies it.</summary>
+    private async Task SaveAsync(ChangeEventArgs e)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var theme = Themes.Normalize(e.Value?.ToString());
+            await StellarisAssistant.App.Services.UserSettingsFile.UpdateAsync(root =>
+                StellarisAssistant.App.Services.UserSettingsFile.Section(root, AssistantOptions.SectionName)["Theme"] = theme,
+                CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Couldn't save the theme: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -18,6 +18,8 @@ public static class AgentTools
     AIFunctionFactory.Create((Func<string, int?, int?, CancellationToken, Task<MetricHistory>>)tools.GetMetricHistoryAsync, "get_metric_history"),
     AIFunctionFactory.Create((Func<bool, CancellationToken, Task<IReadOnlyList<AlertSummary>>>)tools.GetAlertsAsync, "get_alerts"),
     AIFunctionFactory.Create((Func<string, string?, int, CancellationToken, Task<IReadOnlyList<ReferenceSummary>>>)tools.SearchReferenceAsync, "search_reference"),
+    AIFunctionFactory.Create((Func<string, string?, int, CancellationToken, Task<IReadOnlyList<GuideSummary>>>)tools.SearchGuidesAsync, "search_guides"),
+    AIFunctionFactory.Create((Func<CancellationToken, Task<EvolutionSummary?>>)tools.GetAdaptiveEvolutionAsync, "get_adaptive_evolution"),
     AIFunctionFactory.Create((Func<string, CancellationToken, Task<EventStory?>>)tools.GetEventStoryAsync, "get_event_story"),
     AIFunctionFactory.Create((Func<CancellationToken, Task<EventProgress>>)tools.GetEventProgressAsync, "get_event_progress"),
     AIFunctionFactory.Create((Func<string?, int?, CancellationToken, Task<ResearchStatus>>)tools.GetResearchAsync, "get_research"),

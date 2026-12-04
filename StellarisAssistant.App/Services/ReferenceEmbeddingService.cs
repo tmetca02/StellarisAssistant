@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StellarisAssistant.AI;
+using StellarisAssistant.Services.Guides;
 using StellarisAssistant.Services.Reference;
 
 namespace StellarisAssistant.App.Services;
@@ -17,8 +18,9 @@ public sealed record EmbeddingProgress(string? Model, int Embedded, int Total, b
 }
 
 /// <summary>
-/// Embeds the reference data in the background with the embedding model in the AI settings, a batch at a
-/// time, so the AI's search_reference can search by meaning as well as words. Only items that model hasn't
+/// Embeds the reference data, then the advisor docs' sections, in the background with the embedding model
+/// in the AI settings, a batch at a time, so the AI's search_reference and search_guides can search by
+/// meaning as well as words. Only items that model hasn't
 /// embedded are sent, so it resumes where it stopped, and changing the model embeds everything again with
 /// the new one. Also embeds the AI's search queries with the same model (<see cref="IQueryEmbedder"/>).
 /// </summary>
@@ -30,6 +32,7 @@ public sealed class ReferenceEmbeddingService(
     ILogger<ReferenceEmbeddingService> logger) : IHostedService, IQueryEmbedder
 {
     private const int BatchSize = 64;
+    private const int GuideBatchSize = 16;
     private static readonly TimeSpan Recheck = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan NotImportedYet = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan AfterError = TimeSpan.FromMinutes(5);
@@ -94,23 +97,43 @@ public sealed class ReferenceEmbeddingService(
             {
                 await using var scope = scopes.CreateAsyncScope();
                 var references = scope.ServiceProvider.GetRequiredService<IReferenceService>();
+                var guides = scope.ServiceProvider.GetRequiredService<IGuideLibraryService>();
                 var status = await references.GetEmbeddingStatusAsync(model, stopping);
-                if (status.ItemCount == 0 || status.IsComplete)
+                var guideStatus = await guides.GetEmbeddingStatusAsync(model, stopping);
+                var total = status.ItemCount + guideStatus.SectionCount;
+                var embedded = status.EmbeddedCount + guideStatus.EmbeddedCount;
+                if (status.ItemCount == 0 || (status.IsComplete && guideStatus.IsComplete))
                 {
-                    Report(new EmbeddingProgress(model, status.EmbeddedCount, status.ItemCount, false, null));
+                    Report(new EmbeddingProgress(model, embedded, total, false, null));
                     await NapAsync(status.ItemCount == 0 ? NotImportedYet : Recheck, nap, stopping);
                     continue;
                 }
 
-                Report(new EmbeddingProgress(model, status.EmbeddedCount, status.ItemCount, true, null));
-                var batch = await references.GetItemsToEmbedAsync(model, BatchSize, stopping);
-                var vectors = await embedder.EmbedAsync(current, batch.Select(b => b.Text).ToList(), stopping);
-                if (vectors is null)
+                Report(new EmbeddingProgress(model, embedded, total, true, null));
+                if (!status.IsComplete)
                 {
-                    continue; // the settings changed under us
-                }
+                    // The reference data first: search_reference is the AI's most used tool.
+                    var batch = await references.GetItemsToEmbedAsync(model, BatchSize, stopping);
+                    var vectors = await embedder.EmbedAsync(current, batch.Select(b => b.Text).ToList(), stopping);
+                    if (vectors is null)
+                    {
+                        continue; // the settings changed under us
+                    }
 
-                await references.SaveEmbeddingsAsync(model, batch.Select((b, i) => (b.Id, vectors[i])).ToList(), stopping);
+                    await references.SaveEmbeddingsAsync(model, batch.Select((b, i) => (b.Id, vectors[i])).ToList(), stopping);
+                }
+                else
+                {
+                    // Then the advisor docs' sections, which are longer: smaller batches.
+                    var batch = await guides.GetSectionsToEmbedAsync(model, GuideBatchSize, stopping);
+                    var vectors = await embedder.EmbedAsync(current, batch.Select(b => b.Text).ToList(), stopping);
+                    if (vectors is null)
+                    {
+                        continue;
+                    }
+
+                    await guides.SaveEmbeddingsAsync(model, batch.Select((b, i) => (b.Id, vectors[i])).ToList(), stopping);
+                }
             }
             catch (OperationCanceledException) when (stopping.IsCancellationRequested)
             {

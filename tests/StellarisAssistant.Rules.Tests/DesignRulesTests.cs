@@ -84,6 +84,11 @@ public class DesignRulesTests
       possible = { species_archetype = { NOT = { value = MACHINE } } civics = { NOR = { value = civic_hive_devouring_swarm } } }
       has_secondary_species = { title = x traits = { trait = trait_syncretic_proles } }
       """),
+    Item(RefKind.Origin, "origin_evolutionary_predators", "Evolutionary Predators", """
+      traits = { trait = trait_malleable_genes }
+      modifier = { BIOLOGICAL_species_trait_picks_add = 1 }
+      """),
+    Item(RefKind.Origin, "origin_overtuned", "Overtuned", "modifier = { BIOLOGICAL_species_trait_points_add = 2 BIOLOGICAL_species_trait_picks_add = 1 }"),
     Item(RefKind.Origin, "origin_machine_only", "Machine Only", "potential = { species_archetype = { value = MACHINE } }"),
     Item(RefKind.Origin, "origin_shoreline", "Shoreline", "possible = { species_class = { value = AQUATIC } }"),
     Item(RefKind.Origin, "origin_legendary_leader_imperial", "Under One Rule", """
@@ -96,6 +101,8 @@ public class DesignRulesTests
     Trait("trait_repugnant", "Repugnant", -1),
     Trait("trait_rapid_breeders", "Rapid Breeders", 2, "cost = { base = 2 modifier = { add = 1 } }"),
     Trait("trait_syncretic_proles", "Syncretic Proles", 0, "initial = no"),
+    Trait("trait_malleable_genes", "Malleable Genes", 6, "initial = no", opposites: ["trait_adaptive_mutations"]),
+    Trait("trait_adaptive_mutations", "Adaptive Mutations", 2),
     Trait("trait_logic_engines", "Logic Engines", 2, archetypes: ["MACHINE"]),
     Preference("trait_pc_arctic_preference", "Arctic Preference", pickable: true),
     Preference("trait_pc_ocean_preference", "Ocean Preference", pickable: true),
@@ -117,6 +124,13 @@ public class DesignRulesTests
     Item(RefKind.AscensionPerk, "ap_defender_of_the_galaxy", "Defender of the Galaxy", "possible = { custom_tooltip = { fail_text = requires_ascension_perks_3 num_ascension_perks > 2 } }"),
     Item(RefKind.AscensionPerk, "ap_evolutionary_mastery", "Evolutionary Mastery", "possible = { has_ascension_perk = ap_engineered_evolution }"),
     Item(RefKind.AscensionPerk, "ap_expansion_reward", "Expansion Reward", "possible = { has_tradition = tr_expansion_finish }"),
+    Item(RefKind.AscensionPerk, "ap_mind_over_matter", "Mind Over Matter", """
+      possible = {
+        custom_tooltip = { fail_text = requires_ascension_perks_2 num_ascension_perks > 1 }
+        custom_tooltip = { fail_text = requires_free_tradition_tree num_tradition_categories < 7 }
+      }
+      """, new JsonObject { ["path"] = true }),
+    Item(RefKind.TraditionTree, "tradition_psionics", "Psionics", "potential = { has_ascension_perk = ap_mind_over_matter }", new JsonObject { ["ascension"] = true }),
   ]));
 
   private static EmpireDesign Design(
@@ -219,12 +233,37 @@ public class DesignRulesTests
     Assert.Contains("opposite of Strong", options["trait_weak"].Reasons);
     Assert.False(options["trait_repugnant"].IsBlocked);          // a negative trait gives points back
 
-    var budget = Rules.Budget(new SpeciesDesign("Kel", "BIOLOGICAL", ["trait_intelligent", "trait_strong", "trait_repugnant"]));
+    var budget = Rules.Budget(Design(traits: ["trait_intelligent", "trait_strong", "trait_repugnant"]), secondary: false);
     Assert.Equal(new TraitBudget(2, 2, 3, 5), budget);
-    Assert.Equal(1, Rules.Budget(new SpeciesDesign("Bot", "MACHINE", [])).Available);
+    Assert.Equal(1, Rules.Budget(Design(archetype: "MACHINE"), secondary: false).Available);
 
     var over = Rules.Validate(Design(traits: ["trait_intelligent", "trait_rapid_breeders"]));
     Assert.Contains(over, i => i.Area == "Species" && i.Message.Contains("cost 4 points"));
+  }
+
+  [Fact]
+  public void An_origin_trait_is_the_species_own_paid_for_and_rules_out_its_opposite()
+  {
+    var predators = Design(origin: "origin_evolutionary_predators", traits: ["trait_strong"]);
+
+    Assert.Equal(["trait_malleable_genes"], Rules.ForcedTraits(predators, secondary: false));
+    // Malleable Genes costs its 6 points and a pick, like a picked trait; the origin adds a pick.
+    Assert.Equal(new TraitBudget(7, 2, 2, 6), Rules.Budget(predators, secondary: false));
+    Assert.Contains(Rules.Validate(predators), i => i.Message == "The traits cost 7 points, the origin's or civics' included; this organic species has 2.");
+    Assert.DoesNotContain(Rules.TraitOptions(predators, secondary: false), o => o.Key == "trait_malleable_genes");
+    Assert.True(Rules.TraitOptions(predators, secondary: false).Single(o => o.Key == "trait_adaptive_mutations").IsBlocked);
+    Assert.False(Rules.TraitOptions(Design(), secondary: false).Single(o => o.Key == "trait_adaptive_mutations").IsBlocked);
+
+    var both = Design(origin: "origin_evolutionary_predators", traits: ["trait_adaptive_mutations"]);
+    Assert.Contains(Rules.Validate(both), i => i.Message == "Adaptive Mutations: opposite of Malleable Genes.");
+  }
+
+  [Fact]
+  public void Origin_modifiers_add_trait_points_and_picks_for_the_archetypes_they_name()
+  {
+    Assert.Equal(new TraitBudget(0, 4, 0, 6), Rules.Budget(Design(origin: "origin_overtuned"), secondary: false));
+    Assert.Equal(new TraitBudget(0, 4, 0, 6), Rules.Budget(Design(origin: "origin_overtuned", archetype: "LITHOID"), secondary: false)); // organic, in game
+    Assert.Equal(new TraitBudget(0, 1, 0, 5), Rules.Budget(Design(origin: "origin_overtuned", archetype: "MACHINE"), secondary: false));
   }
 
   [Fact]
@@ -338,6 +377,28 @@ public class DesignRulesTests
 
     var issues = Rules.ValidateStrategy(design, new PlanStrategy([], [new AscensionPerkPlan("ap_defender_of_the_galaxy")]));
     Assert.Equal("Defender of the Galaxy (perk 1): needs at least 3 ascension perks taken before it.", Assert.Single(issues).Message);
+  }
+
+  [Fact]
+  public void A_path_perk_is_offered_in_a_full_plan_and_validation_asks_for_a_slot_for_its_tree()
+  {
+    var design = Design(["ethic_fanatic_materialist", "ethic_egalitarian"]);
+    string[] seven = ["tr_a", "tr_b", "tr_c", "tr_d", "tr_e", "tr_f", "tr_g"];
+    string[] perks = ["ap_technological_ascendancy", "ap_expansion_reward", "", "", "", "", "", ""];
+
+    // Seven planned trees used to count as adopted before every perk, which hid the path perk for good.
+    Assert.Contains("ap_mind_over_matter", Rules.PerkOptions(design, seven, perks, 2).Select(o => o.Key));
+
+    static PlanStrategy Plan(IEnumerable<string> trees) => new(
+      trees.Select(t => new TraditionTreePlan(t, [])).ToList(),
+      [new AscensionPerkPlan("ap_technological_ascendancy"), new AscensionPerkPlan("ap_expansion_reward"), new AscensionPerkPlan("ap_mind_over_matter")]);
+
+    var full = Rules.ValidateStrategy(design, Plan(seven)).Select(i => i.Message).ToList();
+    Assert.Contains("Mind Over Matter (perk 3): its ascension tree needs one of the 7 tradition slots, so plan at most 6 other trees.", full);
+
+    // Six trees and Psionics: the ascension tree doesn't count against the perk.
+    var withTree = Rules.ValidateStrategy(design, Plan(seven.Take(6).Append("tradition_psionics"))).Select(i => i.Message).ToList();
+    Assert.DoesNotContain(withTree, m => m.StartsWith("Mind Over Matter", StringComparison.Ordinal));
   }
 
   [Fact]

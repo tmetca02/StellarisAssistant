@@ -102,4 +102,13 @@ public class ChatSessionTests
     Assert.Contains("[9, this game, 2229.06.01] Colonize Vega next.", prompt);
     Assert.Contains("You have no memories yet.", ChatSession.SystemPromptFor("X", "2200.01.01", []));
   }
+
+  [Fact]
+  public void The_prompt_says_who_the_empire_is_when_known()
+  {
+    var prompt = ChatSession.SystemPromptFor("UFP", "2256.10.01", [], "Representative Democracy (Democratic); ethics Egalitarian, Fanatic Xenophile; civics Meritocracy; origin Great Mosaic");
+
+    Assert.Contains("Their empire: Representative Democracy (Democratic); ethics Egalitarian, Fanatic Xenophile; civics Meritocracy; origin Great Mosaic.", prompt);
+    Assert.DoesNotContain("Their empire:", ChatSession.SystemPromptFor("UFP", "2256.10.01", []));
+  }
 }

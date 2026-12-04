@@ -31,6 +31,19 @@ internal sealed class SnapshotService(IDatabaseFacade database, IOptionsMonitor<
           var currentDate = ParseDate(current.GameDate);
           if (state.Date == currentDate)
           {
+            // The same save read again: unchanged, unless this version of the app extracts sections the
+            // stored state lacks (the newest save is re-read at every startup, so an update shows at once).
+            if (NewSections(current.State, state.State) is { Count: > 0 } sections)
+            {
+              using var added = JsonDocument.Parse(sections.ToJsonString());
+              await using var add = database.CreateCommand("sp_add_state_sections", CommandType.StoredProcedure);
+              add.AddParameter("p_game_id", gameId);
+              add.AddParameter("p_game_date", date);
+              add.AddParameter("p_sections", added);
+              await transaction.ExecuteNonQueryAsync(add, ct);
+              return new SnapshotWriteResult(SnapshotWriteOutcome.Refreshed, date, current.SnapshotId, 0, current.State);
+            }
+
             return new SnapshotWriteResult(SnapshotWriteOutcome.Duplicate, date, current.SnapshotId, 0);
           }
 
@@ -70,6 +83,26 @@ internal sealed class SnapshotService(IDatabaseFacade database, IOptionsMonitor<
         return new SnapshotWriteResult(outcome, date, snapshotId, json.Length, current?.State);
       },
       cancellationToken);
+
+  /// <summary>Top-level sections in <paramref name="fresh"/> that <paramref name="stored"/> doesn't have, with the newer schema version.</summary>
+  internal static JsonObject NewSections(JsonObject stored, JsonObject fresh)
+  {
+    var sections = new JsonObject();
+    foreach (var (key, value) in fresh)
+    {
+      if (!stored.ContainsKey(key) && value is not null)
+      {
+        sections[key] = value.DeepClone();
+      }
+    }
+
+    if (sections.Count > 0 && fresh["schema_version"] is { } version)
+    {
+      sections["schema_version"] = version.DeepClone();
+    }
+
+    return sections;
+  }
 
   public async Task<CurrentState?> GetCurrentStateAsync(long gameId, CancellationToken cancellationToken = default)
   {

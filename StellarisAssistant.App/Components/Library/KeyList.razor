@@ -6,6 +6,27 @@
 
 <div class="key-list">
     <span class="key-label" id="@($"{Id}-label")">@Label</span>
+    @if (Locked.Count > 0)
+    {
+        <ul class="chips locked-chips" aria-label="@($"{Label}: {LockedNote}")">
+            @foreach (var key in Locked)
+            {
+                var label = LabelOf(key);
+                <li class="chip locked @(_shown == key ? "open" : "")" title="@LockedNote">
+                    @if (Describe is not null)
+                    {
+                        <button type="button" class="chip-name" aria-expanded="@(_shown == key ? "true" : "false")"
+                                aria-label="@($"{label}: show what it does")" @onclick="() => Toggle(key)">@label</button>
+                    }
+                    else
+                    {
+                        <span>@label</span>
+                    }
+                    <span class="lock-note">@LockedNote</span>
+                </li>
+            }
+        </ul>
+    }
     @if (Items.Any(Shown))
     {
         <ol class="chips" aria-labelledby="@($"{Id}-label")">
@@ -83,6 +104,12 @@
 
     [Parameter] public bool SummaryIsBad { get; set; }
 
+    /// <summary>Keys the list has without them being picked (a trait the origin adds): shown first, can't be moved or removed.</summary>
+    [Parameter] public IReadOnlyList<string> Locked { get; set; } = [];
+
+    /// <summary>Why the locked keys are there, shown on each ("from the origin").</summary>
+    [Parameter] public string LockedNote { get; set; } = "added for you";
+
     /// <summary>Listed keys another picker handles: kept in the list, not shown as chips.</summary>
     [Parameter] public Func<string, bool>? Hidden { get; set; }
 
@@ -96,7 +123,7 @@
     /// <summary>The key whose effects are shown: the one picked in the list, or a chip clicked.</summary>
     private string? _shown;
 
-    private IReadOnlyList<RefOption> Available => Options.Where(o => !o.Disabled && !Items.Contains(o.Key)).ToList();
+    private IReadOnlyList<RefOption> Available => Options.Where(o => !o.Disabled && !Items.Contains(o.Key) && !Locked.Contains(o.Key)).ToList();
 
     private string LabelOf(string key) => Options.FirstOrDefault(o => o.Key == key)?.Label ?? NameOf?.Invoke(key) ?? key;
 

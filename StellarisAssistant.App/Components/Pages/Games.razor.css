@@ -1,12 +1,12 @@
 ﻿.intro { max-width: 760px; margin: 0 0 16px; }
-.muted { color: #9AA6BF; }
+.muted { color: var(--sa-muted); }
 .error {
     margin: 0 0 12px;
     padding: 8px 12px;
     border-radius: 8px;
-    background: #2A1414;
-    border: 1px solid #6B2A2A;
-    color: #FCA5A5;
+    background: var(--sa-bad-bg);
+    border: 1px solid var(--sa-bad-line);
+    color: var(--sa-bad);
 }
 .empty { padding: 24px 0; max-width: 560px; }
 
@@ -19,28 +19,58 @@
     width: 100%;
     padding: 12px 16px;
     border-radius: 10px;
-    border: 1px solid #24304A;
-    background: #111A2E;
-    color: #E6EAF2;
+    border: 1px solid var(--sa-line);
+    background: var(--sa-surface);
+    color: var(--sa-text);
     font: inherit;
     text-align: left;
     cursor: pointer;
 }
-.open:hover { background: #172036; border-color: #33415F; }
-.open:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 2px; }
-.game.shown .open { border-color: #2C6E66; background: #10222A; }
+.open:hover { background: var(--sa-surface-raised); border-color: var(--sa-line-strong); }
+.open:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 2px; }
+.game.shown .open { border-color: var(--sa-accent-line); background: var(--sa-accent-bg-soft); }
 
 .name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
 .tag {
     padding: 1px 8px;
     border-radius: 999px;
-    border: 1px solid #2C6E66;
-    color: #5EEAD4;
+    border: 1px solid var(--sa-accent-line);
+    color: var(--sa-accent);
     font-size: 12px;
     font-weight: 500;
 }
-.tag.live { border-color: #25456B; color: #93C5FD; }
-.tag.muted-tag { border-color: #33415F; color: #9AA6BF; }
+.tag.live { border-color: var(--sa-info-line); color: var(--sa-info); }
+.tag.muted-tag { border-color: var(--sa-line-strong); color: var(--sa-muted); }
 
-.facts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: #9AA6BF; font-size: 13px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--sa-muted); font-size: 13px; }
 .facts .folder { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+
+/* The game's card with its Delete button beside it; the confirmation spans the row below. */
+.game { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.btn {
+    min-height: 36px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--sa-line);
+    background: var(--sa-surface-raised);
+    color: var(--sa-text);
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--sa-surface-hover); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.btn.danger { background: var(--sa-bad-bg-strong); border-color: var(--sa-bad-strong); color: var(--sa-bad-text); }
+.btn.delete { align-self: center; color: var(--sa-text-2); }
+.btn:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 2px; }
+
+.confirm {
+    grid-column: 1 / -1;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--sa-bad-line);
+    background: var(--sa-bad-bg);
+}
+.confirm p { margin: 0 0 10px; }
+.confirm .note { display: block; margin-top: 6px; color: var(--sa-warn); }
+.confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }

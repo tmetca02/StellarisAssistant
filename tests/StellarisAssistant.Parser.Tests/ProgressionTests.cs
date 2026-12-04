@@ -109,6 +109,7 @@ public class ProgressionTests
     Assert.Equal(new[] { "Sildoran", "Servitor" }, species.Select(s => s.Name));
     Assert.Equal("Citizenship Full", species[0].Rights["citizenship"]);
     Assert.Equal("Citizenship Limited", species[1].Rights["citizenship"]);
+    Assert.Equal("Mammalian", species[0].Class);
     Assert.Equal("Robot", species[1].Class);
     Assert.Equal(new[] { "trait_rapid_breeders", "trait_docile" }, species[0].TraitKeys);
     Assert.Equal("Citizenship Residence", Context().DefaultRights()["citizenship"]);

@@ -191,6 +191,7 @@ public sealed class ChatState(
                 ConversationId = _conversationId,
                 GameDate = date,
                 Embedder = embedder,
+                Guides = services.GetRequiredService<StellarisAssistant.Services.Guides.IGuideLibraryService>(),
             };
 
             try
@@ -261,6 +262,22 @@ public sealed class ChatState(
         {
             _ = RunExclusiveAsync(() => LoadGameAsync(gameId));
         }
+        else if (board.GameId is null && _gameId is not null)
+        {
+            // The game was deleted: drop its chats. A question still running for it is stopped first.
+            Stop();
+            _ = RunExclusiveAsync(ClearGameAsync);
+        }
+    }
+
+    private Task ClearGameAsync()
+    {
+        _gameId = null;
+        _conversationId = null;
+        _session = null;
+        _entries = [];
+        Conversations = [];
+        return Task.CompletedTask;
     }
 
     /// <summary>The game's saved chats, and its most recent one opened.</summary>
@@ -304,7 +321,8 @@ public sealed class ChatState(
         var prompt = ChatSession.SystemPromptFor(
             board.Board?.EmpireName ?? "their empire",
             board.LatestSaveDate ?? board.Board?.GameDate ?? "unknown",
-            memories);
+            memories,
+            board.Board?.Government?.ToString());
         return new ChatSession(prompt, stored);
     }
 

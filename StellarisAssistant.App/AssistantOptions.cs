@@ -19,4 +19,13 @@ public sealed class AssistantOptions
 
     /// <summary>The navigation rail shows icons only.</summary>
     public bool RailCollapsed { get; set; }
+
+    /// <summary>Colour theme: dark, light or star-trek (StellarisAssistant.UI.Themes). Applies to the tablet too.</summary>
+    public string Theme { get; set; } = UI.Themes.Default;
+
+    /// <summary>
+    /// The Advisor Docs folder (markdown advisor docs and wiki libraries, loose or zipped), imported for
+    /// the AI's search_guides tool. Empty = none.
+    /// </summary>
+    public string AdvisorDocsFolder { get; set; } = string.Empty;
 }

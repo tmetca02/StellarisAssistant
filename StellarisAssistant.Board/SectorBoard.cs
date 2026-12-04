@@ -9,6 +9,12 @@ public sealed record SectorBoard
   public required long GameId { get; init; }
   public required string EmpireName { get; init; }
 
+  /// <summary>The empire's government, ethics, civics and origin (null for a state stored without them).</summary>
+  public GovernmentSummary? Government { get; init; }
+
+  /// <summary>The empire's species: name, species class and traits (by name), as the save lists them.</summary>
+  public IReadOnlyList<SpeciesLine> Species { get; init; } = [];
+
   /// <summary>The in-game date of the state shown.</summary>
   public required string GameDate { get; init; }
 
@@ -54,6 +60,9 @@ public sealed record SectorBoard
 
   /// <summary>Willpower ideologies; null when the galaxy has none (or Ideologies are off).</summary>
   public IdeologyBoard? Ideology { get; init; }
+
+  /// <summary>The Adaptive Evolution tab (Evolutionary Predators games), or null.</summary>
+  public EvolutionBoard? Evolution { get; init; }
   public required int Colonies { get; init; }
   public required long Pops { get; init; }
   public required IReadOnlyList<TimelineYear> Timeline { get; init; }
@@ -114,7 +123,14 @@ public sealed record MilitarySummary(
   int Starbases,
   int CivilianShips,
   int IdleCivilianShips,
-  int SurveyingShips);
+  int SurveyingShips)
+{
+  /// <summary>Civilian ships by kind: construction, science, then the rest (colony ships...), each with how many are idle.</summary>
+  public IReadOnlyList<CivilianGroup> CivilianGroups { get; init; } = [];
+}
+
+/// <summary>One kind of civilian ship: how many, and how many have no orders.</summary>
+public sealed record CivilianGroup(string Label, int Ships, int Idle);
 
 /// <summary>A known empire or actor that could hurt us. <see cref="Ratio"/> is their military power over ours.</summary>
 /// <summary>An unfriendly known empire. <see cref="Power"/> and <see cref="Ratio"/> are null when our intel doesn't show its fleet.</summary>
@@ -164,3 +180,18 @@ public sealed record BoardFlag(FlagSeverity Severity, string Text, string? Plane
 /// <param name="IsAvailable">False when the year has metrics but no stored state to rebuild (history kept
 /// at bookmark resolution before deltas were kept).</param>
 public sealed record TimelineYear(int Year, string LastDate, bool IsShown, bool IsAvailable = true);
+
+/// <summary>Who the empire is: its government type and authority, ethics, civics and origin, by their in-game names.</summary>
+public sealed record GovernmentSummary(string Government, string Authority, IReadOnlyList<string> Ethics, IReadOnlyList<string> Civics, string Origin)
+{
+  /// <summary>One line for a prompt: "Representative Democracy (Democratic); ethics Egalitarian, Fanatic Xenophile; civics ...; origin Great Mosaic".</summary>
+  public override string ToString()
+  {
+    var government = Government.Length == 0 ? Authority : Authority.Length == 0 || Authority == Government ? Government : $"{Government} ({Authority})";
+    static string List(IReadOnlyList<string> items) => items.Count == 0 ? "none" : string.Join(", ", items);
+    return $"{government}; ethics {List(Ethics)}; civics {List(Civics)}; origin {(Origin.Length == 0 ? "unknown" : Origin)}";
+  }
+}
+
+/// <summary>One of the empire's species. Class is the species class (Mammalian, Lithoid...); empty in a state stored before it was read.</summary>
+public sealed record SpeciesLine(string Name, string Class, IReadOnlyList<string> Traits);

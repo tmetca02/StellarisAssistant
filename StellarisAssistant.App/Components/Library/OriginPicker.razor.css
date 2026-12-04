@@ -1,15 +1,15 @@
 ﻿/* Same look as the species fields it sits between (scoped CSS doesn't reach into this component from its parents). */
-label { display: block; margin: 12px 0 6px; color: #C9D2E3; font-weight: 500; }
+label { display: block; margin: 12px 0 6px; color: var(--sa-text-2); font-weight: 500; }
 select {
     box-sizing: border-box;
     width: 100%;
     min-height: 36px;
     padding: 6px 10px;
     border-radius: 8px;
-    border: 1px solid #24304A;
-    background: #0D1324;
-    color: #E6EAF2;
+    border: 1px solid var(--sa-line);
+    background: var(--sa-surface-sunken);
+    color: var(--sa-text);
     font: inherit;
 }
-select:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 1px; }
-.hint { margin: 6px 0 0; font-size: 12px; color: #9AA6BF; }
+select:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 1px; }
+.hint { margin: 6px 0 0; font-size: 12px; color: var(--sa-muted); }

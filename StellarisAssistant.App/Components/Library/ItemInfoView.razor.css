@@ -2,12 +2,12 @@
     margin-top: 6px;
     padding: 8px 10px;
     border-radius: 8px;
-    border: 1px solid #25456B;
-    background: #0F1B2E;
+    border: 1px solid var(--sa-info-line);
+    background: var(--sa-surface-tint);
     font-size: 13px;
-    color: #C9D2E3;
+    color: var(--sa-text-2);
 }
-.item-info strong { color: #E6EAF2; }
+.item-info strong { color: var(--sa-text); }
 .item-info p { margin: 4px 0 0; white-space: pre-wrap; }
 .item-info ul { margin: 4px 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.muted { color: #9AA6BF; }
+.muted { color: var(--sa-muted); }

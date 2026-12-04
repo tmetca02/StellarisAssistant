@@ -35,6 +35,12 @@ public enum SnapshotWriteOutcome
   Duplicate,
 
   /// <summary>
+  /// This date is already stored, but the stored state lacked sections this version extracts: they were
+  /// added to it (and to that snapshot). Otherwise like <see cref="Duplicate"/>.
+  /// </summary>
+  Refreshed,
+
+  /// <summary>
   /// Older than the current state: an earlier save was loaded. Not stored; branched timelines aren't
   /// handled yet.
   /// </summary>

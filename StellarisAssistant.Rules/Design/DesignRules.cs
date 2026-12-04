@@ -52,14 +52,40 @@ public sealed class DesignRules(DesignCatalog catalog)
 
   public int CivicPointsUsed(EmpireDesign design) => design.Civics.Sum(c => catalog.Civics.TryGetValue(c, out var civic) ? civic.Cost : 1);
 
-  public TraitBudget Budget(SpeciesDesign species)
+  /// <summary>
+  /// A species' trait points and picks. The traits its origin and civics add are paid for like picked
+  /// ones (Malleable Genes costs Evolutionary Predators 6 points; Aquatic costs Anglers 2), and their
+  /// modifiers add points and picks for its archetype (Overtuned, Natural Design, Evolutionary Predators).
+  /// </summary>
+  public TraitBudget Budget(EmpireDesign design, bool secondary)
   {
+    var species = secondary ? design.SecondarySpecies ?? SpeciesDesign.Empty : design.Species;
     var archetype = DesignCatalog.Archetype(species.Archetype);
-    var traits = species.Traits.Select(t => catalog.Traits.GetValueOrDefault(t)).OfType<TraitDef>().ToList();
-    return new TraitBudget(traits.Sum(t => t.Cost), archetype.TraitPoints, traits.Count(t => t.Cost != 0), archetype.MaxTraits);
+    var traits = species.Traits.Concat(ForcedTraits(design, secondary)).Distinct(StringComparer.Ordinal)
+      .Select(t => catalog.Traits.GetValueOrDefault(t)).OfType<TraitDef>().ToList();
+    var sources = Sources(design).ToList();
+    int Add(Func<GovernmentDef, IReadOnlyDictionary<string, int>?> adds) =>
+      sources.Sum(g => adds(g) is { } byArchetype ? ModifierArchetypes(species.Archetype).Sum(a => byArchetype.GetValueOrDefault(a)) : 0);
+
+    return new TraitBudget(
+      traits.Sum(t => t.Cost),
+      archetype.TraitPoints + Add(g => g.TraitPointsAdd),
+      traits.Count(t => t.Cost != 0),
+      archetype.MaxTraits + Add(g => g.TraitPicksAdd));
   }
 
-  /// <summary>Traits the origin and civics put on a species: they're part of it, outside the budget.</summary>
+  /// <summary>
+  /// The modifier prefixes that reach a species class: BIOLOGICAL_ covers lithoids too ("Organic
+  /// Species" in game, and lithoids take the organic traits); ROBOT_ is the machine species' own.
+  /// </summary>
+  private static IEnumerable<string> ModifierArchetypes(string archetype) => archetype switch
+  {
+    "BIOLOGICAL" or "LITHOID" => ["BIOLOGICAL"],
+    "MACHINE" => ["ROBOT"],
+    _ => [archetype],
+  };
+
+  /// <summary>Traits the origin and civics put on a species. They're part of it and cost points like picked ones.</summary>
   public IReadOnlyList<string> ForcedTraits(EmpireDesign design, bool secondary) =>
     Sources(design)
       .SelectMany(g => secondary ? g.SecondarySpeciesTraits ?? [] : g.ForcedTraits)
@@ -483,8 +509,9 @@ public sealed class DesignRules(DesignCatalog catalog)
   {
     var species = secondary ? design.SecondarySpecies ?? SpeciesDesign.Empty : design.Species;
     var forced = ForcedTraits(design, secondary).ToHashSet(StringComparer.Ordinal);
-    var budget = Budget(species);
-    var chosen = species.Traits.Select(t => catalog.Traits.GetValueOrDefault(t)).OfType<TraitDef>().ToList();
+    var budget = Budget(design, secondary);
+    // The origin's traits are the species' too: a pick can't be their opposite (Adaptive Mutations with Malleable Genes).
+    var chosen = species.Traits.Concat(forced).Select(t => catalog.Traits.GetValueOrDefault(t)).OfType<TraitDef>().ToList();
 
     return catalog.Traits.Values
       .Where(t => t.IsInitial && !t.IsPreference && t.Archetypes.Contains(species.Archetype) && !forced.Contains(t.Key) && !species.Traits.Contains(t.Key))
@@ -576,9 +603,22 @@ public sealed class DesignRules(DesignCatalog catalog)
   /// </summary>
   public IReadOnlyList<DesignOption> PerkOptions(EmpireDesign design, IReadOnlyList<string> trees, IReadOnlyList<string> perks, int slot)
   {
-    var facts = new PlanFacts(design, Filled(perks.Take(slot)), Filled(trees), Filled(trees).Count, FounderTraits(design));
+    var facts = new PlanFacts(design, Filled(perks.Take(slot)), Filled(trees), TreesBeforePerks(trees), FounderTraits(design));
     return Unlocks(catalog.AscensionPerks.Values.Where(p => p.IsPlayable), facts, perks, slot);
   }
+
+  /// <summary>
+  /// How many trees count as adopted when a perk is weighed (num_tradition_categories). The plan doesn't
+  /// say when each perk comes between the trees, so: the planned trees, leaving out ascension trees
+  /// (they come after their path perk), and at most one fewer than the slots. A path perk needs a free
+  /// slot for its tree (fewer than 7 trees adopted); counting all 7 planned trees ruled it out of every
+  /// full plan, though it's normally taken early. ValidateStrategy checks the slot is really there.
+  /// </summary>
+  private int TreesBeforePerks(IEnumerable<string> trees) =>
+    Math.Min(RegularTrees(trees), PlanStrategy.TreeSlots - 1);
+
+  private int RegularTrees(IEnumerable<string> trees) =>
+    Filled(trees).Count(t => !(catalog.TraditionTrees.TryGetValue(t, out var tree) && tree.IsAscension));
 
   private List<DesignOption> Unlocks(IEnumerable<UnlockDef> all, PlanFacts facts, IReadOnlyList<string> slots, int slot)
   {
@@ -647,10 +687,16 @@ public sealed class DesignRules(DesignCatalog catalog)
     {
       if (catalog.AscensionPerks.TryGetValue(perks[i], out var perk))
       {
-        var facts = new PlanFacts(design, perks.Take(i).ToList(), trees, trees.Count, FounderTraits(design), perks[i]);
+        var facts = new PlanFacts(design, perks.Take(i).ToList(), trees, TreesBeforePerks(trees), FounderTraits(design), perks[i]);
         if (Check(perk, facts) is { IsFalse: true } verdict)
         {
           issues.Add(new(DesignIssueLevel.Error, "Ascension perks", $"{perk.Name} (perk {i + 1}): {Reasons(verdict)}."));
+        }
+        else if (perk.IsPath && RegularTrees(trees) >= PlanStrategy.TreeSlots)
+        {
+          // Its ascension tree takes one of the slots, so one of the planned trees has to go.
+          issues.Add(new(DesignIssueLevel.Error, "Ascension perks",
+            $"{perk.Name} (perk {i + 1}): its ascension tree needs one of the {PlanStrategy.TreeSlots} tradition slots, so plan at most {PlanStrategy.TreeSlots - 1} other trees."));
         }
       }
     }
@@ -835,10 +881,10 @@ public sealed class DesignRules(DesignCatalog catalog)
 
   private void Species(SpeciesDesign species, EmpireDesign design, bool secondary, string area, List<DesignIssue> issues)
   {
-    var budget = Budget(species);
+    var budget = Budget(design, secondary);
     if (budget.Used > budget.Available)
     {
-      issues.Add(new(DesignIssueLevel.Error, area, $"The traits cost {budget.Used} points; a {DesignCatalog.Archetype(species.Archetype).Label.ToLowerInvariant()} species has {budget.Available}."));
+      issues.Add(new(DesignIssueLevel.Error, area, $"The traits cost {budget.Used} points{(ForcedTraits(design, secondary).Count > 0 ? ", the origin's or civics' included" : "")}; this {DesignCatalog.Archetype(species.Archetype).Label.ToLowerInvariant()} species has {budget.Available}."));
     }
     else if (budget.Left > 0)
     {
@@ -851,6 +897,8 @@ public sealed class DesignRules(DesignCatalog catalog)
     }
 
     var traits = species.Traits.Select(t => catalog.Traits.GetValueOrDefault(t)).OfType<TraitDef>().ToList();
+    var forcedTraits = ForcedTraits(design, secondary).Where(k => !species.Traits.Contains(k))
+      .Select(k => catalog.Traits.GetValueOrDefault(k)).OfType<TraitDef>().Where(t => !t.IsPreference).ToList();
     Preference(species, traits.Where(t => t.IsPreference).ToList(), design, secondary, area, issues);
     foreach (var trait in traits.Where(t => !t.IsPreference))
     {
@@ -864,7 +912,8 @@ public sealed class DesignRules(DesignCatalog catalog)
         issues.Add(new(DesignIssueLevel.Error, area, $"{trait.Name} isn't a {DesignCatalog.Archetype(species.Archetype).Label.ToLowerInvariant()} trait."));
       }
 
-      var limits = Limits(trait, design, traits.Where(t => string.CompareOrdinal(t.Key, trait.Key) > 0)).ToList();
+      var others = traits.Where(t => string.CompareOrdinal(t.Key, trait.Key) > 0).Concat(forcedTraits);
+      var limits = Limits(trait, design, others).ToList();
       if (limits.Count > 0)
       {
         issues.Add(new(DesignIssueLevel.Error, area, $"{trait.Name}: {string.Join("; ", limits)}."));

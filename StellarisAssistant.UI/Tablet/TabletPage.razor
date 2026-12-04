@@ -1,8 +1,10 @@
-@page "/"
+﻿@page "/"
 @implements IDisposable
 @using StellarisAssistant.UI.Alerts
 @using StellarisAssistant.UI.Board
 @inject ILiveBoard Live
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
 
 @* The tablet's view: the board the desktop shows, with its alerts. Updates as the desktop's board and
    alerts change; alerts can be acknowledged, snoozed and reopened from here. *@
@@ -46,6 +48,22 @@
     }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>The theme the page was served with (TabletApp sets it); changed live when the desktop's setting changes.</summary>
+    private string? _theme;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _theme = Live.Theme;
+        }
+        else if (Live.Theme != _theme)
+        {
+            _theme = Live.Theme;
+            await JS.InvokeVoidAsync("saSetTheme", _theme);
+        }
+    }
 
     public void Dispose() => Live.Changed -= OnChanged;
 }

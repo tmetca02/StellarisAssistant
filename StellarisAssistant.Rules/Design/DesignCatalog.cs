@@ -19,6 +19,8 @@ public sealed record ItemInfo(string Description, IReadOnlyList<string> Effects)
 /// <param name="ForcedTraits">Traits it puts on the founder species (traits = { trait = x }).</param>
 /// <param name="SecondarySpeciesTraits">Null unless it adds a second starting species; then that species' forced traits.</param>
 /// <param name="Preference">The founder's world preference it sets (habitability_preference = pc_x), or null.</param>
+/// <param name="TraitPointsAdd">Extra trait points by modifier archetype (BIOLOGICAL_species_trait_points_add = 2 → BIOLOGICAL: 2).</param>
+/// <param name="TraitPicksAdd">Extra trait picks, the same way (Evolutionary Predators: BIOLOGICAL +1).</param>
 public sealed record GovernmentDef(
   string Key,
   string Name,
@@ -30,7 +32,9 @@ public sealed record GovernmentDef(
   int CivicPointsAdd,
   IReadOnlyList<string> ForcedTraits,
   IReadOnlyList<string>? SecondarySpeciesTraits,
-  string? Preference = null)
+  string? Preference = null,
+  IReadOnlyDictionary<string, int>? TraitPointsAdd = null,
+  IReadOnlyDictionary<string, int>? TraitPicksAdd = null)
 {
   public bool GrantsSecondarySpecies => SecondarySpeciesTraits is not null;
 }
@@ -64,7 +68,7 @@ public sealed record TraitDef(
 /// <summary>A tradition tree or ascension perk, with its potential (offered at all) and possible (can be taken) triggers.</summary>
 /// <param name="IsAscension">A tradition tree an ascension path unlocks (genetics, cybernetics...).</param>
 /// <param name="AdoptPossible">For a tree: what adopting it needs (its adoption tradition's possible), e.g. an ascension tree's path perk.</param>
-public sealed record UnlockDef(string Key, string Name, bool IsPlayable, JsonArray? Potential, JsonArray? Possible, bool IsAscension = false, JsonArray? AdoptPossible = null);
+public sealed record UnlockDef(string Key, string Name, bool IsPlayable, JsonArray? Potential, JsonArray? Possible, bool IsAscension = false, JsonArray? AdoptPossible = null, bool IsPath = false);
 
 /// <summary>Everything the design rules need from the game's reference data, keyed by game key.</summary>
 public sealed class DesignCatalog
@@ -148,6 +152,7 @@ public sealed class DesignCatalog
     {
       var definition = i.Definition ?? [];
       var secondary = Block(definition, "has_secondary_species");
+      var modifierBlock = Block(definition, "modifier");
       return new GovernmentDef(
         i.Key,
         i.Name,
@@ -159,13 +164,24 @@ public sealed class DesignCatalog
         Block(definition, "modifier") is { } modifier ? Int(Scalar(modifier, "country_government_civic_points_add"), 0) : 0,
         TraitKeys(Block(definition, "traits")),
         secondary is null ? null : TraitKeys(Block(secondary, "traits")),
-        (string?)Scalar(definition, "habitability_preference"));
+        (string?)Scalar(definition, "habitability_preference"),
+        ArchetypeAdds(modifierBlock, "_species_trait_points_add"),
+        ArchetypeAdds(modifierBlock, "_species_trait_picks_add"));
     });
+
+  /// <summary>BIOLOGICAL_species_trait_points_add = 2 and the like, by the archetype the key starts with.</summary>
+  private static Dictionary<string, int> ArchetypeAdds(JsonArray? modifier, string suffix) =>
+    (modifier ?? []).OfType<JsonObject>()
+      .Select(e => ((string?)e["k"] ?? string.Empty, e["v"]))
+      .Where(e => e.Item1.EndsWith(suffix, StringComparison.Ordinal) && e.Item1.Length > suffix.Length)
+      .GroupBy(e => e.Item1[..^suffix.Length], StringComparer.Ordinal)
+      .ToDictionary(g => g.Key, g => g.Sum(e => Int(e.Item2, 0)), StringComparer.Ordinal);
 
   private static UnlockDef Unlock(ReferenceItem item, bool ascension)
   {
     var definition = item.Definition ?? [];
-    return new UnlockDef(item.Key, item.Name, (string?)item.Details["playable"] != "no", Block(definition, "potential"), Block(definition, "possible"), ascension);
+    return new UnlockDef(item.Key, item.Name, (string?)item.Details["playable"] != "no", Block(definition, "potential"), Block(definition, "possible"), ascension,
+      IsPath: (bool?)item.Details["path"] ?? false);
   }
 
   private static TraitDef Trait(ReferenceItem item)

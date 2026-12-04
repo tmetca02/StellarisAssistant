@@ -1,11 +1,13 @@
 ﻿@page "/"
 @implements IDisposable
 @using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
 @using StellarisAssistant.Core
 @inject BoardState BoardState
 @inject NavigationManager Navigation
 @inject IServiceScopeFactory Scopes
 @inject Microsoft.Extensions.Options.IOptionsMonitor<AssistantOptions> Options
+@inject ILogger<Games> Logger
 
 <h1>Games</h1>
 <p class="muted intro">
@@ -62,6 +64,29 @@ else
                         <span class="folder">@game.SaveFolder</span>
                     </span>
                 </button>
+                @if (_confirmDelete == game.GameId)
+                {
+                    <div class="confirm" role="group" aria-label="@($"Delete {game.EmpireName}?")">
+                        <p>
+                            Delete <strong>@game.EmpireName</strong> and everything recorded for it: @game.SaveCount stored
+                            save@(game.SaveCount == 1 ? "" : "s"), its alerts and rules, chats, the AI's notes about it and its
+                            plan run. This can't be undone. Your save files and library plans aren't touched.
+                            @if (playing)
+                            {
+                                <span class="note">You're playing this one: its next save records it again as a new game.</span>
+                            }
+                        </p>
+                        <div class="confirm-actions">
+                            <button type="button" class="btn danger" disabled="@_deleting" @onclick="() => DeleteAsync(game)">Delete for good</button>
+                            <button type="button" class="btn" disabled="@_deleting" @onclick="() => _confirmDelete = null">Keep</button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <button type="button" class="btn delete" disabled="@_deleting" @onclick="() => _confirmDelete = game.GameId"
+                            aria-label="@($"Delete {game.EmpireName}…")" title="Delete this game from the database">Delete…</button>
+                }
             </li>
         }
     </ul>
@@ -71,6 +96,8 @@ else
     private IReadOnlyList<GameSummary>? _games;
     private string? _error;
     private string? _seenLiveSave;
+    private long? _confirmDelete;
+    private bool _deleting;
 
     private string SaveFolder => SaveWatcherService.ResolveFolder(Options.CurrentValue);
 
@@ -84,6 +111,33 @@ else
         var selecting = BoardState.SelectGameAsync(gameId);
         Navigation.NavigateTo("board");
         await selecting;
+    }
+
+    private async Task DeleteAsync(GameSummary game)
+    {
+        _deleting = true;
+        try
+        {
+            await using (var scope = Scopes.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<StellarisAssistant.Services.Games.IGameService>().DeleteAsync(game.GameId);
+            }
+
+            BoardState.ForgetGame(game.GameId);
+            _confirmDelete = null;
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Couldn't delete game {GameId}", game.GameId);
+            _error = $"Couldn't delete {game.EmpireName}. See the log for details.";
+        }
+        finally
+        {
+            _deleting = false;
+        }
+
+        await LoadAsync();
     }
 
     private async Task LoadAsync()

@@ -19,8 +19,8 @@ public sealed record ExtractedState(GameDate Date, string EmpireName, string Gam
 public static class StateExtractor
 {
   /// <summary>Bump when the layout changes, so readers can tell old documents apart.</summary>
-  /// <remarks>2: neighbors carry intel; wars and claims on our systems added.</remarks>
-  public const int SchemaVersion = 2;
+  /// <remarks>2: neighbors carry intel; wars and claims on our systems added. 3: adaptive_evolution added.</remarks>
+  public const int SchemaVersion = 3;
 
   public static ExtractedState Extract(SaveContext context)
   {
@@ -84,6 +84,12 @@ public static class StateExtractor
     if (ideologyState is not null)
     {
       state["ideology_state"] = Node(ideologyState);
+    }
+
+    // Evolutionary Predators games only: the Adaptive Evolution situation (no null section for the rest).
+    if (context.GetAdaptiveEvolution() is { } evolution)
+    {
+      state["adaptive_evolution"] = Node(evolution);
     }
 
     var metrics = new SnapshotMetrics

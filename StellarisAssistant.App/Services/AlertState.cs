@@ -179,7 +179,16 @@ public sealed class AlertState(
 
     private void OnBoardChanged()
     {
-        if (board.GameId != _loadedGameId && board.GameId is not null)
+        if (board.GameId is null && _loadedGameId is not null)
+        {
+            // The game was deleted: nothing to show until another one is picked.
+            _loadedGameId = null;
+            Alerts = [];
+            Rules = [];
+            Error = null;
+            Changed?.Invoke();
+        }
+        else if (board.GameId != _loadedGameId && board.GameId is not null)
         {
             _ = ReloadAsync();
         }

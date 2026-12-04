@@ -4,7 +4,7 @@
    its origin or civics add shown apart. *@
 
 @{
-    var budget = Rules.Budget(Species.ToDesign());
+    var budget = Rules.Budget(Design, Secondary);
     var forced = Rules.ForcedTraits(Design, Secondary);
     var forcedPreference = Rules.ForcedPreference(Design, Secondary);
     var preference = Species.Traits.FirstOrDefault(IsPreference) ?? string.Empty;
@@ -57,11 +57,9 @@ else if (Rules.HasPreference(Species.ToDesign()))
 @if (ShowTraits)
 {
 <div class="traits">
-@if (forced.Count > 0)
-{
-    <p class="hint">Added by the origin or civics: @string.Join(", ", forced.Select(Rules.Catalog.Name))</p>
-}
 <KeyList Label="Traits" Items="Species.Traits" Id="@($"{Id}-traits")"
+         Locked="forced.Where(t => !IsPreference(t)).ToList()"
+         LockedNote="from the origin or civics"
          Options="RefOption.From(Rules.TraitOptions(Design, Secondary), RefOption.Points)"
          Hidden="IsPreference"
          NameOf="TraitLabel"

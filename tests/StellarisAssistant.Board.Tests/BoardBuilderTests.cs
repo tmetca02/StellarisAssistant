@@ -16,6 +16,8 @@ public class BoardBuilderTests
     country={
       0={
         name={ key="Sildoran Commonwealth" literal=yes }
+        government={ type="gov_representative_democracy" authority="auth_democratic" civics={ "civic_meritocracy" "civic_diplomatic_corps" } origin="origin_great_mosaic" }
+        ethos={ ethic="ethic_egalitarian" ethic="ethic_fanatic_xenophile" }
         capital=21
         owned_planets={ 21 22 }
         fleets_manager={ owned_fleets={ { fleet=100 } } }
@@ -81,6 +83,19 @@ public class BoardBuilderTests
     Assert.Equal(6, energy.RunwayMonths);
     Assert.Null(board.Economy.Single(e => e.Resource == "minerals").RunwayMonths);
     Assert.Equal("2261.01.01", board.ComparedWith);
+  }
+
+  [Fact]
+  public void Carries_the_government_ethics_civics_and_origin()
+  {
+    var government = Build().Government;
+
+    Assert.NotNull(government);
+    Assert.Equal(["Egalitarian", "Fanatic Xenophile"], government.Ethics);
+    Assert.Equal(["Meritocracy", "Diplomatic Corps"], government.Civics);
+    Assert.Equal(
+      "Representative Democracy (Democratic); ethics Egalitarian, Fanatic Xenophile; civics Meritocracy, Diplomatic Corps; origin Great Mosaic",
+      government.ToString());
   }
 
   [Fact]
@@ -152,6 +167,40 @@ public class BoardBuilderTests
     Assert.Equal("Fanatic xenophobe", other.Type);
     Assert.Equal(3, other.SystemsInOurBorders);
     Assert.Equal(2, other.Adopters);
+  }
+
+  [Fact]
+  public void Civilian_ships_are_counted_by_kind_with_the_idle_ones()
+  {
+    var state = StateExtractor.Extract(new SaveContext(SaveGame.FromText(Gamestate), LocalisationTable.Empty)).State;
+    CivilianShip Ship(string id, string kind, string doing) => new(id, $"Ship {id}", kind, string.Empty, "Sol", doing, string.Empty, 0, string.Empty);
+    state["civilian_ships"] = JsonSerializer.SerializeToNode(new Dictionary<string, CivilianShip>
+    {
+      ["1"] = Ship("1", "Construction", "Build outpost at Vex"),
+      ["2"] = Ship("2", "Construction", string.Empty),
+      ["3"] = Ship("3", "Science", "Survey Vex"),
+      ["4"] = Ship("4", "Colony", string.Empty),
+    }, StateJson.Options);
+
+    var military = BoardBuilder.Build(7, JsonNode.Parse(state.ToJsonString())!.AsObject(), Metrics, isHistorical: false).Military;
+
+    Assert.Equal(4, military.CivilianShips);
+    Assert.Equal(
+      [new CivilianGroup("Construction ships", 2, 1), new CivilianGroup("Science ships", 1, 0), new CivilianGroup("Other civilian ships", 1, 1)],
+      military.CivilianGroups);
+  }
+
+  [Fact]
+  public void A_colony_still_being_settled_raises_no_planet_issues()
+  {
+    var board = BuildFrom(Gamestate.Replace(
+      "22={ carrier={ reference=8 } stability=70 }",
+      "22={ carrier={ reference=8 } colonizing_species=60 stability=50 free_amenities=-177 free_housing=-2 }"));
+
+    var vex = board.Sectors.SelectMany(s => s.Planets).Single(p => p.Name == "Vex");
+    var flag = Assert.Single(vex.Flags);
+    Assert.Equal((FlagSeverity.Info, "Colonizing"), (flag.Severity, flag.Text));
+    Assert.DoesNotContain(board.AllFlags, f => f.Planet == "Vex" && f.Severity >= FlagSeverity.Warning);
   }
 
   [Fact]

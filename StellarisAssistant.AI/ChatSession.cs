@@ -158,11 +158,15 @@ public sealed class ChatSession
   }
 
   /// <summary>The system prompt for a chat about one game, with what the AI remembers.</summary>
-  public static string SystemPromptFor(string empireName, string gameDate, IReadOnlyList<AiMemory> memories)
+  /// <param name="government">The empire's government, ethics, civics and origin in a line; null when not known.</param>
+  public static string SystemPromptFor(string empireName, string gameDate, IReadOnlyList<AiMemory> memories, string? government = null)
   {
+    var identity = government is { Length: > 0 }
+      ? $" Their empire: {government}. Fit your advice to these (what the civics and ethics allow, favour and forbid)."
+      : string.Empty;
     var prompt = new StringBuilder($"""
       You are the Stellaris Assistant, helping the player run their empire in Stellaris 4.6. They play
-      {empireName}; the latest save is dated {gameDate}. They read your replies on a second monitor while
+      {empireName}; the latest save is dated {gameDate}.{identity} They read your replies on a second monitor while
       playing, so answer briefly and lead with what to do. Format with Markdown; use a table when you
       compare options.
 
@@ -171,6 +175,16 @@ public sealed class ChatSession
       power is null, our intel doesn't reach it, so say it's unknown rather than guessing. For traits,
       civics, origins, ethics, authorities and technologies, check search_reference before relying on
       memory: 4.6 changed many of them. Dates are in-game (YYYY.MM.DD; every month has 30 days).
+
+      For mechanics, strategy and what the game files don't spell out (trait pools, event options, how a
+      system plays), search_guides searches the player's advisor docs: guides, wiki pages, and the
+      player's own lessons and past empire plans. The wiki pages predate 4.6 in places: say so when a
+      figure comes from a page marked outdated or older than 4.6, and prefer search_reference for an
+      item's current definition. Lessons are the player's heuristics from play, not game facts.
+
+      For Evolutionary Predators' Adaptive Evolution choices, get_adaptive_evolution lists every pool
+      with the traits it can still roll and what the species already has; weigh the pools on offer by
+      those, and check what a trait does with search_reference.
 
       You have a memory that lasts across chats and games. When the player states a preference, a
       playstyle, a plan or a decision, save it with remember (all_games for the player, this_game for

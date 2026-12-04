@@ -65,4 +65,11 @@ internal sealed class GameService(IDatabaseFacade database) : IGameService
     // The INOUT p_game_id comes back as the CALL's result row.
     return Convert.ToInt64(await database.ExecuteScalarAsync(command, cancellationToken));
   }
+
+  public async Task DeleteAsync(long gameId, CancellationToken cancellationToken = default)
+  {
+    await using var command = database.CreateCommand("sp_delete_game", CommandType.StoredProcedure);
+    command.AddParameter("p_game_id", gameId);
+    await database.ExecuteNonQueryAsync(command, cancellationToken);
+  }
 }

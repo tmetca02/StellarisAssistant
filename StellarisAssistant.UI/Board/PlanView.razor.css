@@ -8,12 +8,12 @@
     align-items: baseline;
     padding: 12px 14px;
     border-radius: 12px;
-    background: #10222A;
-    border: 1px solid #2C6E66;
+    background: var(--sa-accent-bg-soft);
+    border: 1px solid var(--sa-accent-line);
 }
 .next-item { display: flex; flex-direction: column; gap: 2px; }
-.next-item .label { font-size: 12px; color: #9AA6BF; }
-.next-item strong { font-size: 16px; color: #CCFBF1; }
+.next-item .label { font-size: 12px; color: var(--sa-muted); }
+.next-item strong { font-size: 16px; color: var(--sa-accent-text-strong); }
 .plan-name { margin-left: auto; }
 
 .columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
@@ -21,41 +21,41 @@
     .columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 
-.col { background: #111829; border: 1px solid #24304A; border-radius: 12px; padding: 12px 14px; }
+.col { background: var(--sa-surface); border: 1px solid var(--sa-line); border-radius: 12px; padding: 12px 14px; }
 .col h3 { margin: 0 0 8px; font-size: 15px; }
 .notes-h { margin-top: 16px !important; }
-.notes { white-space: pre-wrap; margin: 0; font-size: 13px; color: #C9D2E3; }
+.notes { white-space: pre-wrap; margin: 0; font-size: 13px; color: var(--sa-text-2); }
 
 ol { list-style: none; margin: 0; padding: 0; }
 .trees { display: flex; flex-direction: column; gap: 10px; }
-.tree { padding: 8px 10px; border-radius: 10px; border: 1px solid #1A2338; }
-.tree.is-next { border-color: #2C6E66; background: #0F1F27; }
+.tree { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--sa-line-soft); }
+.tree.is-next { border-color: var(--sa-accent-line); background: var(--sa-accent-bg-soft); }
 .tree.taken { opacity: 0.8; }
 .tree-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .tree-name { font-weight: 600; }
-.tag { font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid #5B4A8A; color: #C4B5FD; }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--sa-purple-line); color: var(--sa-purple); }
 
 .picks, .perks { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 .pick, .perk { font-size: 13px; }
 .pick summary, .perk summary { cursor: pointer; padding: 3px 6px; border-radius: 6px; list-style: none; }
 .pick summary::-webkit-details-marker, .perk summary::-webkit-details-marker { display: none; }
-.pick summary:hover, .perk summary:hover { background: #172036; }
-summary:focus-visible { outline: 2px solid #5EEAD4; outline-offset: 1px; }
+.pick summary:hover, .perk summary:hover { background: var(--sa-surface-raised); }
+summary:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 1px; }
 
 .step { display: inline-block; width: 16px; text-align: center; }
-.taken .step { color: #5EEAD4; }
-.taken > details > summary, .taken.perk summary { color: #9AA6BF; }
-.is-next > details > summary, .perk.is-next summary { color: #CCFBF1; font-weight: 600; background: #10222A; }
-.is-next .step { color: #FCD34D; }
-.planned .step { color: #5B6785; }
+.taken .step { color: var(--sa-accent); }
+.taken > details > summary, .taken.perk summary { color: var(--sa-muted); }
+.is-next > details > summary, .perk.is-next summary { color: var(--sa-accent-text-strong); font-weight: 600; background: var(--sa-accent-bg-soft); }
+.is-next .step { color: var(--sa-warn); }
+.planned .step { color: var(--sa-faint); }
 
-.effects { margin: 4px 0 6px 28px; padding: 0; font-size: 12px; color: #C9D2E3; display: flex; flex-direction: column; gap: 2px; }
-.note { margin: 4px 0 0 22px; font-size: 12px; color: #FCD34D; }
+.effects { margin: 4px 0 6px 28px; padding: 0; font-size: 12px; color: var(--sa-text-2); display: flex; flex-direction: column; gap: 2px; }
+.note { margin: 4px 0 0 22px; font-size: 12px; color: var(--sa-warn); }
 .bonuses { margin-top: 6px; }
 .bonuses summary { cursor: pointer; }
-.bonuses p { margin: 4px 0 0 4px; color: #9AA6BF; }
+.bonuses p { margin: 4px 0 0 4px; color: var(--sa-muted); }
 .off-plan { margin: 10px 0 0; }
 
 .small { font-size: 12px; }
-.muted { color: #9AA6BF; }
+.muted { color: var(--sa-muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
