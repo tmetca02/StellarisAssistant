@@ -1,4 +1,4 @@
--- One plan at one version (the latest when p_version is null), for the editor and version history.
+﻿-- One plan at one version (the latest when p_version is null), for the editor and version history.
 CREATE OR REPLACE FUNCTION fn_get_plan
 (
     p_plan_id bigint,
@@ -27,6 +27,7 @@ RETURNS TABLE
     authority      text,
     civics         text[],
     origin         text,
+    is_nomadic     boolean,
     strategy       jsonb,
     note           text,
     created_at     timestamptz,
@@ -38,7 +39,7 @@ AS $$
     SELECT p.plan_id, p.kind, p.name, p.game_version, p.source_plan_id, s.name, p.source_version, p.game_id,
            g.empire_name, p.is_archived, v.version, v.species_name, v.species_archetype, v.traits,
            v.secondary_species_name, v.secondary_species_archetype, v.secondary_traits, v.ethics,
-           v.authority, v.civics, v.origin, v.strategy, v.note, p.created_at, p.updated_at
+           v.authority, v.civics, v.origin, v.is_nomadic, v.strategy, v.note, p.created_at, p.updated_at
     FROM empire_plans AS p
     JOIN empire_plan_versions AS v ON v.plan_id = p.plan_id
     LEFT JOIN empire_plans AS s ON s.plan_id = p.source_plan_id

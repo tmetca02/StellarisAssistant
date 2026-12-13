@@ -1,0 +1,326 @@
+@implements IDisposable
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Options
+@using StellarisAssistant.AI
+@using StellarisAssistant.App.Services.Design
+@using StellarisAssistant.Rules.Design
+@using StellarisAssistant.Services.Agent
+@using StellarisAssistant.Services.Alerts
+@using StellarisAssistant.Services.Boards
+@using StellarisAssistant.Services.Chat
+@using StellarisAssistant.Services.Guides
+@using StellarisAssistant.Services.Reference
+@using StellarisAssistant.Services.Snapshots
+@inject ChatClientFactory Factory
+@inject IOptionsMonitor<AiOptions> AiSettings
+@inject IAiUsageService AiUsage
+@inject IChatHistoryService ChatHistory
+@inject IServiceScopeFactory Scopes
+@inject IQueryEmbedder Embedder
+@* The Empire Designer's chat: a conversation about the design on screen. The AI reads the draft and the
+   rules engine through DesignTools and proposes changes as cards; only the player's Apply changes the draft.
+   The chat lives as long as the page (it isn't saved yet). *@
+
+<section class="design-chat" aria-labelledby="design-chat-h">
+    <div class="chat-head">
+        <h3 id="design-chat-h">Design chat</h3>
+        @if (_entries.Count > 0 && !_busy)
+        {
+            <button type="button" class="btn small-btn" @onclick="NewChat" title="Start the conversation over (the design stays)">New chat</button>
+        }
+    </div>
+
+    @if (Unavailable is { } why)
+    {
+        <p class="muted small">@why</p>
+    }
+    else
+    {
+        <div class="log" role="log" aria-live="polite" aria-label="Design conversation">
+            @if (_entries.Count == 0)
+            {
+                <p class="muted small">Talk the design through: the assistant reads what's on screen, checks every idea against the empire creator's rules and your past games, and proposes changes you can apply.</p>
+                <div class="starters">
+                    @foreach (var starter in Starters)
+                    {
+                        <button type="button" class="btn small-btn" @onclick="() => SendAsync(starter)">@starter</button>
+                    }
+                </div>
+            }
+            @foreach (var entry in _entries)
+            {
+                <div class="entry @entry.Kind">
+                    @if (entry.Tools.Count > 0)
+                    {
+                        <div class="tools" aria-label="Tools used">
+                            @foreach (var tool in entry.Tools)
+                            {
+                                <span class="tool @(tool.Failed ? "failed" : "")">@ToolLabel(tool.Name)</span>
+                            }
+                        </div>
+                    }
+                    @if (entry.Kind == "assistant")
+                    {
+                        <div class="md">@ChatMarkdown.ToHtml(entry.Text)</div>
+                    }
+                    else
+                    {
+                        <div class="text">@entry.Text</div>
+                    }
+                    @if (entry.Usage is { } usage)
+                    {
+                        <div class="muted tiny">@usage</div>
+                    }
+                </div>
+            }
+            @if (_busy)
+            {
+                <p class="muted small" role="status">Thinking…</p>
+            }
+        </div>
+
+        @if (_tools is { Proposals.Count: > 0 } tools)
+        {
+            <div class="proposals" aria-label="Proposed changes">
+                @foreach (var proposal in tools.Proposals)
+                {
+                    <div class="card @(proposal.Problems.Count > 0 ? "invalid" : "")">
+                        <ul class="change-lines">
+                            @foreach (var line in proposal.Lines)
+                            {
+                                <li>@line</li>
+                            }
+                        </ul>
+                        @if (proposal.Why.Length > 0)
+                        {
+                            <p class="why">@proposal.Why</p>
+                        }
+                        @if (proposal.Problems.Count > 0)
+                        {
+                            <p class="bad small">Doesn't fit: @string.Join("; ", proposal.Problems)</p>
+                        }
+                        <div class="row">
+                            <button type="button" class="btn small-btn primary" disabled="@(_busy || proposal.Problems.Count > 0)" @onclick="() => Apply(proposal)">Apply</button>
+                            <button type="button" class="btn small-btn" disabled="@_busy" @onclick="() => Dismiss(proposal)">Dismiss</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (_applyError is { } applyError)
+        {
+            <p class="bad small" role="alert">@applyError</p>
+        }
+
+        <form class="ask" @onsubmit="() => SendAsync(_text)">
+            <label for="design-chat-input" class="sr-only">Talk about the design</label>
+            <input id="design-chat-input" type="text" autocomplete="off" @bind="_text" @bind:event="oninput" disabled="@_busy"
+                   placeholder="e.g. Hawk-like explorers on Arkships. What traits fit?" />
+            <div class="ask-actions">
+                @if (_busy)
+                {
+                    <button type="button" class="btn" @onclick="Stop">Stop</button>
+                }
+                else
+                {
+                    <button type="submit" class="btn primary" disabled="@(_text.Trim().Length == 0)">Send</button>
+                }
+                <span class="muted tiny">@($"{_tokens:N0} tokens this chat")</span>
+            </div>
+        </form>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public PlanDraft Draft { get; set; } = default!;
+    [Parameter, EditorRequired] public DesignRules Rules { get; set; } = default!;
+    [Parameter, EditorRequired] public ReferenceLists Ref { get; set; } = default!;
+
+    /// <summary>Raised after the player applies a proposal, so the page re-runs the rules.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private static readonly string[] Starters =
+    [
+        "Help me come up with a concept",
+        "Look over my design so far",
+        "What traits fit what I have?",
+        "Suggest traditions and ascension perks",
+    ];
+
+    private sealed record Entry(string Kind, string Text, IReadOnlyList<StellarisAssistant.Core.ChatToolCall> Tools, string? Usage = null);
+
+    private readonly List<Entry> _entries = [];
+
+    /// <summary>What the player did since the last question (applied or dismissed a proposal), told to the AI with the next one.</summary>
+    private readonly List<string> _events = [];
+
+    private ChatSession? _session;
+    private DesignTools? _tools;
+    private DesignRules? _toolsRules;
+    private ReferenceLists? _toolsRef;
+    private CancellationTokenSource? _running;
+    private string _text = string.Empty;
+    private string? _applyError;
+    private bool _busy;
+    private long _tokens;
+
+    private string? Unavailable => ChatClientFactory.Incomplete(AiSettings.CurrentValue) is { } why
+        ? $"The design chat needs an AI provider ({why.TrimEnd('.')}). Set one up in Settings; the designer works without it."
+        : null;
+
+    protected override void OnParametersSet()
+    {
+        // The page loads the reference data after its first render: the tools follow the newest rules.
+        if (_tools is null || !ReferenceEquals(_toolsRules, Rules) || !ReferenceEquals(_toolsRef, Ref))
+        {
+            if (_tools is not null)
+            {
+                _tools.ProposalsChanged -= OnProposalsChanged;
+            }
+
+            _tools = new DesignTools(Draft, Rules, Ref);
+            _tools.ProposalsChanged += OnProposalsChanged;
+            (_toolsRules, _toolsRef) = (Rules, Ref);
+        }
+    }
+
+    private void OnProposalsChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task SendAsync(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0 || _busy || _tools is null || Unavailable is not null)
+        {
+            return;
+        }
+
+        _text = string.Empty;
+        _applyError = null;
+        _entries.Add(new Entry("user", text, []));
+        _busy = true;
+        _running = new CancellationTokenSource();
+        StateHasChanged();
+        try
+        {
+            var options = AiSettings.CurrentValue;
+            if (options.MonthlyTokenBudget > 0)
+            {
+                var used = (await ChatHistory.GetTokenUsageAsync(1, ChatState.TimeZoneId())).FirstOrDefault(u => u.IsTotal)?.Tokens ?? 0;
+                if (used >= options.MonthlyTokenBudget)
+                {
+                    _entries.Add(new Entry("notice", $"This month's token budget is used up ({used:N0} of {options.MonthlyTokenBudget:N0}). Raise it in Settings to keep talking.", []));
+                    return;
+                }
+            }
+
+            await using var scope = Scopes.CreateAsyncScope();
+            var services = scope.ServiceProvider;
+
+            // Only the reference and guide searches are used here: no game is involved (id 0).
+            var search = new GameTools(
+                0,
+                services.GetRequiredService<IBoardService>(),
+                services.GetRequiredService<ISnapshotService>(),
+                services.GetRequiredService<IAlertService>(),
+                services.GetRequiredService<IReferenceService>(),
+                services.GetRequiredService<IChatHistoryService>(),
+                services.GetRequiredService<IAiMemoryService>(),
+                services.GetRequiredService<IAlertRuleService>())
+            {
+                Embedder = Embedder,
+                Guides = services.GetRequiredService<IGuideLibraryService>(),
+            };
+
+            using var client = Factory.CreateChatClient(options)
+                ?? throw new InvalidOperationException(ChatClientFactory.Incomplete(options) ?? "AI isn't set up.");
+            _session ??= new ChatSession(DesignChatPrompt.Text);
+
+            var message = _events.Count == 0 ? text : $"[Designer] {string.Join(" ", _events)}\n\n{text}";
+            var turn = await _session.SendAsync(client, message, _tools.AsTools(search), _running.Token);
+            _events.Clear();
+            var model = turn.ModelId is { Length: > 0 } id ? id : options.Model.Trim();
+            await AiUsage.RecordAsync("designer:chat", model, turn.InputTokens ?? 0, turn.OutputTokens ?? 0);
+            _tokens = _session.InputTokens + _session.OutputTokens;
+
+            if (turn.ToolsFailed)
+            {
+                _entries.Add(new Entry("notice", "This model rejected the design tools, so it can't read the design or propose changes. Pick a model with tool calling in Settings.", []));
+            }
+
+            _entries.Add(new Entry("assistant", turn.Text.Length > 0 ? turn.Text : "(no reply)", turn.ToolCalls,
+                $"{turn.InputTokens ?? 0:N0} in · {turn.OutputTokens ?? 0:N0} out tokens · {model}"));
+        }
+        catch (OperationCanceledException)
+        {
+            _entries.Add(new Entry("notice", "Stopped.", []));
+        }
+        catch (Exception ex)
+        {
+            _entries.Add(new Entry("error", $"The AI request failed: {ex.Message}", []));
+        }
+        finally
+        {
+            _busy = false;
+            _running?.Dispose();
+            _running = null;
+        }
+    }
+
+    private void Stop() => _running?.Cancel();
+
+    private void NewChat()
+    {
+        _session = null;
+        _entries.Clear();
+        _events.Clear();
+        _tokens = 0;
+        _applyError = null;
+        if (_tools is not null)
+        {
+            foreach (var proposal in _tools.Proposals.ToList())
+            {
+                _tools.Dismiss(proposal.Id);
+            }
+        }
+    }
+
+    private async Task Apply(DesignProposal proposal)
+    {
+        _applyError = _tools?.Apply(proposal.Id);
+        if (_applyError is null)
+        {
+            _events.Add($"The player applied proposal {proposal.Id} ({string.Join("; ", proposal.Lines)}).");
+            _entries.Add(new Entry("notice", "Applied: " + string.Join("; ", proposal.Lines), []));
+            await OnChanged.InvokeAsync();
+        }
+    }
+
+    private void Dismiss(DesignProposal proposal)
+    {
+        _tools?.Dismiss(proposal.Id);
+        _events.Add($"The player dismissed proposal {proposal.Id} ({string.Join("; ", proposal.Lines)}).");
+    }
+
+    private static string ToolLabel(string name) => name switch
+    {
+        "get_design" => "read the design",
+        "list_options" => "listed options",
+        "check_design" => "checked a change",
+        "propose_changes" => "proposed a change",
+        "search_reference" => "game data",
+        "search_guides" => "guides & lessons",
+        _ => name.Replace('_', ' '),
+    };
+
+    public void Dispose()
+    {
+        if (_tools is not null)
+        {
+            _tools.ProposalsChanged -= OnProposalsChanged;
+        }
+
+        _running?.Cancel();
+        _running?.Dispose();
+    }
+}

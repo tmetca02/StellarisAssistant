@@ -39,7 +39,8 @@ public sealed class DesignRules(DesignCatalog catalog)
     (civics ?? design.Civics).ToHashSet(StringComparer.Ordinal),
     origin ?? design.Origin,
     design.Species.Archetype,
-    design.Species.Traits.Concat(ForcedTraits(design, secondary: false)).ToHashSet(StringComparer.Ordinal));
+    design.Species.Traits.Concat(ForcedTraits(design, secondary: false)).ToHashSet(StringComparer.Ordinal),
+    design.IsNomadic);
 
   // ---------------------------------------------------------------- Points
 
@@ -543,6 +544,12 @@ public sealed class DesignRules(DesignCatalog catalog)
   /// </summary>
   public string? ForcedPreference(EmpireDesign design, bool secondary)
   {
+    // A nomadic empire's founder species lives on arkships: the game gives it Arkship Preference.
+    if (!secondary && design.IsNomadic && catalog.Traits.ContainsKey(ArkPreference))
+    {
+      return ArkPreference;
+    }
+
     if (secondary || design.Origin is not { } o || !catalog.Origins.TryGetValue(o, out var origin) || origin.Preference is not { } planetClass)
     {
       return null;
@@ -551,6 +558,8 @@ public sealed class DesignRules(DesignCatalog catalog)
     var matches = catalog.Traits.Values.Where(t => t.IsPreference && t.PreferredClasses.Contains(planetClass)).ToList();
     return (matches.FirstOrDefault(t => t.Archetypes.Contains(design.Species.Archetype)) ?? matches.FirstOrDefault())?.Key;
   }
+
+  private const string ArkPreference = "trait_pc_ark_preference";
 
   /// <summary>Whether a species of this archetype picks a world preference (organics and lithoids a climate; machines Wet, Dry or Cold).</summary>
   public bool HasPreference(SpeciesDesign species) =>

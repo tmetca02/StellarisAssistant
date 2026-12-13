@@ -1,4 +1,4 @@
--- The run a game follows (its latest version), or no row: what the sector board's Plan tab shows.
+﻿-- The run a game follows (its latest version), or no row: what the sector board's Plan tab shows.
 CREATE OR REPLACE FUNCTION fn_get_game_plan
 (
     p_game_id bigint
@@ -26,6 +26,7 @@ RETURNS TABLE
     authority      text,
     civics         text[],
     origin         text,
+    is_nomadic     boolean,
     strategy       jsonb,
     note           text,
     created_at     timestamptz,
@@ -37,7 +38,7 @@ AS $$
     SELECT p.plan_id, p.kind, p.name, p.game_version, p.source_plan_id, s.name, p.source_version, p.game_id,
            g.empire_name, p.is_archived, v.version, v.species_name, v.species_archetype, v.traits,
            v.secondary_species_name, v.secondary_species_archetype, v.secondary_traits, v.ethics,
-           v.authority, v.civics, v.origin, v.strategy, v.note, p.created_at, p.updated_at
+           v.authority, v.civics, v.origin, v.is_nomadic, v.strategy, v.note, p.created_at, p.updated_at
     FROM empire_plans AS p
     JOIN LATERAL
     (

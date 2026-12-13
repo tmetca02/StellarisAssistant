@@ -314,9 +314,9 @@ public sealed partial class SaveContext
     }
 
     var where = (project.Get("species")?.Blocks() ?? [])
-      .Select(e => ColonyPlanet(e.Str("planet")).PlanetId)
-      .Where(id => id.Length > 0)
-      .Select(PlanetName)
+      .Select(e => e.Str("planet"))
+      .Where(id => id.Length > 0 && ColonyPlanet(id).Planet is not null)
+      .Select(ColonyName)
       .Distinct()
       .ToList();
 

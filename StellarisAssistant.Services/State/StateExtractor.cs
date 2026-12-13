@@ -19,8 +19,8 @@ public sealed record ExtractedState(GameDate Date, string EmpireName, string Gam
 public static class StateExtractor
 {
   /// <summary>Bump when the layout changes, so readers can tell old documents apart.</summary>
-  /// <remarks>2: neighbors carry intel; wars and claims on our systems added. 3: adaptive_evolution added.</remarks>
-  public const int SchemaVersion = 3;
+  /// <remarks>2: neighbors carry intel; wars and claims on our systems added. 3: adaptive_evolution added. 4: operational_reserves (nomads), arkship colonies.</remarks>
+  public const int SchemaVersion = 4;
 
   public static ExtractedState Extract(SaveContext context)
   {
@@ -90,6 +90,12 @@ public static class StateExtractor
     if (context.GetAdaptiveEvolution() is { } evolution)
     {
       state["adaptive_evolution"] = Node(evolution);
+    }
+
+    // Nomadic empires only: energy and minerals pooled as Operational Reserves.
+    if (context.GetOperationalReserves() is { } reserves)
+    {
+      state["operational_reserves"] = Node(reserves);
     }
 
     var metrics = new SnapshotMetrics

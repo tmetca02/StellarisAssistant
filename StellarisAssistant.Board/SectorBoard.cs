@@ -30,6 +30,12 @@ public sealed record SectorBoard
   public required IReadOnlyList<EconomyLine> Economy { get; init; }
 
   /// <summary>
+  /// A nomadic empire's Operational Reserves (energy and minerals pooled), or null. The economy then shows
+  /// one "Operational Reserves" line in place of Energy and Minerals.
+  /// </summary>
+  public StellarisAssistant.Parser.Model.OperationalReserves? Reserves { get; init; }
+
+  /// <summary>
   /// Strategic resources (motes, gases, crystals, Zro, Dark Matter...) the empire has, makes, spends or
   /// trades. Their change column is empty: the metrics rows only keep the basic resources.
   /// </summary>

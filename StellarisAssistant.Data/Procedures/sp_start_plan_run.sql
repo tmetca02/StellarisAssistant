@@ -1,4 +1,4 @@
--- Starts a run of a template for a game: a new run plan whose version 1 copies the template's latest
+﻿-- Starts a run of a template for a game: a new run plan whose version 1 copies the template's latest
 -- version (INSERT ... SELECT), linked to the game. A run the game was following is archived first, so
 -- the game follows the new one (see empire_plans_one_run_per_game).
 CREATE OR REPLACE PROCEDURE sp_start_plan_run
@@ -30,9 +30,9 @@ BEGIN
 
     INSERT INTO empire_plan_versions
         (plan_id, version, species_name, species_archetype, traits, secondary_species_name, secondary_species_archetype,
-         secondary_traits, ethics, authority, civics, origin, strategy, note)
+         secondary_traits, ethics, authority, civics, origin, is_nomadic, strategy, note)
     SELECT p_plan_id, 1, v.species_name, v.species_archetype, v.traits, v.secondary_species_name, v.secondary_species_archetype,
-           v.secondary_traits, v.ethics, v.authority, v.civics, v.origin, v.strategy,
+           v.secondary_traits, v.ethics, v.authority, v.civics, v.origin, v.is_nomadic, v.strategy,
            format('Started from version %s of the template.', v.version)
     FROM empire_plan_versions AS v
     WHERE v.plan_id = p_template_id AND v.version = v_version;

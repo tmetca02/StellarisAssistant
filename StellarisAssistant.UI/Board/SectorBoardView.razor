@@ -284,6 +284,25 @@
     <div class="grid">
         <section class="panel" aria-labelledby="econ-h">
             <h3 id="econ-h">Economy · monthly</h3>
+            @if (Board.Reserves is { } reserves)
+            {
+                <p class="reserves @(reserves.Stage switch { 0 => "bad", 1 => "warn", _ => "" })" role="status">
+                    <strong>Operational Reserves: @reserves.StageName</strong>
+                    · @BoardBuilder.Compact(reserves.Amount) of @BoardBuilder.Compact(reserves.Capacity)
+                    @if (reserves.StageStarts.Count > reserves.Stage + 1)
+                    {
+                        <span class="muted"> · next stage at @BoardBuilder.Compact(reserves.StageStarts[reserves.Stage + 1])</span>
+                    }
+                    @if (reserves.Stage > 0 && reserves.Stage < reserves.StageStarts.Count)
+                    {
+                        <span class="muted"> · drops below @BoardBuilder.Compact(reserves.StageStarts[reserves.Stage])</span>
+                    }
+                    @if (reserves.Approach.Length > 0)
+                    {
+                        <span class="muted"> · @reserves.Approach</span>
+                    }
+                </p>
+            }
             <table class="econ">
                 <thead>
                     <tr>

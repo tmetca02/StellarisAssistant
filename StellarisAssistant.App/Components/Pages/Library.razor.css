@@ -120,3 +120,26 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .perk-info summary { cursor: pointer; font-size: 12px; color: var(--sa-muted); }
 .perk-info summary:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 1px; }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* Editor tabs: Main (name, game, notes, design check, versions), Species, Empire, Traditions, Ascension Perks.
+   Save and Archive stay below the tabs, so any tab can be saved from. */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0; border-bottom: 1px solid var(--sa-line); }
+.tab {
+    position: relative;
+    padding: 8px 14px;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    background: transparent;
+    color: var(--sa-muted);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    margin-bottom: -1px;
+}
+.tab:hover { color: var(--sa-text); background: var(--sa-surface-raised); }
+.tab.active { color: var(--sa-text); background: var(--sa-surface); border-color: var(--sa-line); border-bottom: 1px solid var(--sa-surface); }
+.tab:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: -2px; }
+.tab-badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--sa-bad-bg); border: 1px solid var(--sa-bad-line); color: var(--sa-bad); font-size: 11px; line-height: 16px; text-align: center; }
+.tab-panel { padding-top: 4px; min-height: 120px; }
+.tab-panel > h3:first-child, .tab-panel > label:first-child { margin-top: 12px; }

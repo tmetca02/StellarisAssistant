@@ -35,12 +35,31 @@ public sealed partial class SaveContext
   public string SystemName(string systemId) =>
     Save.System(systemId) is { } system ? RenderName(system.Get("name")) : $"system {systemId}";
 
-  /// <summary>The planet a colony sits on: its id and record (since 4.5, <c>colony.carrier.reference</c>).</summary>
+  /// <summary>
+  /// What a colony sits on: its id and record (since 4.5, <c>colony.carrier</c>). Usually a planet; a
+  /// nomadic empire's colonies ride arkships (<c>type=ship</c>), whose ship record carries the same
+  /// planet fields (name, planet_class pc_ark, planet_size, coordinate, build_queue).
+  /// </summary>
   public (string PlanetId, ClausewitzNode? Planet) ColonyPlanet(string colonyId)
   {
-    var planetId = Save.Colony(colonyId)?.Path("carrier")?.Str("reference") ?? string.Empty;
-    return (planetId, planetId.Length > 0 ? Save.Planet(planetId) : null);
+    var carrier = Save.Colony(colonyId)?.Path("carrier");
+    var id = carrier?.Str("reference") ?? string.Empty;
+    if (id.Length == 0)
+    {
+      return (string.Empty, null);
+    }
+
+    return IsShipCarrier(carrier) ? ($"ship:{id}", Save.Ship(id)) : (id, Save.Planet(id));
   }
+
+  private static bool IsShipCarrier(ClausewitzNode? carrier) => carrier?.Str("type") == "ship";
+
+  /// <summary>Whether a colony rides an arkship (a nomadic empire's colony).</summary>
+  public bool IsArkship(string colonyId) => IsShipCarrier(Save.Colony(colonyId)?.Path("carrier"));
+
+  /// <summary>A colony's name: its planet's, or its arkship's.</summary>
+  public string ColonyName(string colonyId) =>
+    ColonyPlanet(colonyId).Planet is { } carrier ? RenderName(carrier.Get("name")) : $"colony {colonyId}";
 
   // ---------------------------------------------------------------- Planets
 
@@ -87,6 +106,7 @@ public sealed partial class SaveContext
       Sector = SectorOfColony(colonyId),
       Designation = designation.Length > 0 ? designation : "No designation",
       IsCapital = colonyId == PlayerCountry?.Str("capital"),
+      IsArkship = IsArkship(colonyId),
       Governor = Save.Leader(colony.Str("governor")) is { } governor ? RenderName(governor.Get("name")) : string.Empty,
       AscensionTier = colony.Int("ascension_tier"),
       IsColonizing = IsColonizing(colony) || SettlesLater(planet?.Str("colonize_date")),

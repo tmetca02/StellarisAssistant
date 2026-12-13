@@ -6,9 +6,9 @@
 .bad { color: var(--sa-bad); }
 .error { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--sa-bad-bg); border: 1px solid var(--sa-bad-line); color: var(--sa-bad); }
 
-/* Steps on the left, the step in the middle, suggestions on the right; stacked on a narrow window. */
-.wizard { display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(240px, 320px); gap: 16px; align-items: start; padding-bottom: 48px; }
-@media (max-width: 1100px) { .wizard { grid-template-columns: minmax(0, 1fr); } }
+/* Steps on the left, the step in the middle, the design chat on the right; stacked on a narrow window. */
+.wizard { display: grid; grid-template-columns: 180px minmax(0, 1fr) minmax(320px, 440px); gap: 16px; align-items: start; padding-bottom: 48px; }
+@media (max-width: 1200px) { .wizard { grid-template-columns: minmax(0, 1fr); } }
 
 .steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .step-link {
@@ -94,3 +94,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .issue.error .level { color: var(--sa-bad); }
 .issue.warning .level { color: var(--sa-warn); }
 .issue.note .level { color: var(--sa-info); }
+
+/* The one-shot Suggest buttons, kept under the chat for a quick pick on the current step. */
+.quick { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--sa-line-soft); padding-top: 8px; }
+.quick[open] { display: flex; }
+.quick > summary { cursor: pointer; font-size: 13px; color: var(--sa-muted); margin-bottom: 4px; }
+.quick > summary:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 1px; }
+.quick .btn { align-self: flex-start; margin-top: 4px; }
+.quick .card { margin-top: 8px; }

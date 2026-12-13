@@ -1,4 +1,5 @@
-﻿@page "/library/wizard"
+﻿@page "/library/designer"
+@page "/library/wizard"
 @using Microsoft.Extensions.Options
 @using StellarisAssistant.AI
 @using StellarisAssistant.Core
@@ -15,11 +16,12 @@
 @inject IOptionsMonitor<AiOptions> AiSettings
 @inject NavigationManager Navigation
 
-<h1>New empire</h1>
+<h1>Empire Designer</h1>
 <p class="muted intro">
-    Eight steps from how you want to play to a saved template. Every step only offers what the game's empire
-    creator allows with your picks so far. Ask for suggestions on any step: the AI reads your goal and your
-    picks, and every suggestion is checked by the rules before you can apply it.
+    Eight steps from how you want to play to a saved template, with a design chat beside them. Every step only
+    offers what the game's empire creator allows with your picks so far. Talk the design through in the chat: it
+    reads your picks, checks ideas against the creator's rules, the game data and your past games, and proposes
+    changes you can apply.
 </p>
 
 @if (_dataError is { } dataError)
@@ -32,7 +34,7 @@
 }
 
 @{
-    // The wizard has a second species exactly when the origin or a civic adds one.
+    // The designer has a second species exactly when the origin or a civic adds one.
     _draft.HasSecondSpecies = _rules.SecondarySpeciesSources(_draft.ToDesign()).Count > 0;
     var design = _draft.ToDesign();
     var strategy = _draft.ToStrategy();
@@ -40,7 +42,7 @@
 }
 
 <div class="wizard">
-    <nav class="steps" aria-label="Wizard steps">
+    <nav class="steps" aria-label="Designer steps">
         <ol>
             @for (var i = 0; i < Steps.Length; i++)
             {
@@ -136,7 +138,7 @@
                     }
                     <dt>Ethics</dt><dd>@Names(design.Ethics)</dd>
                     <dt>Authority</dt><dd>@Names(design.Authority is { } a ? [a] : [])</dd>
-                    <dt>Origin</dt><dd>@Names(design.Origin is { } o ? [o] : [])</dd>
+                    <dt>Origin</dt><dd>@Names(design.Origin is { } o ? [o] : [])@(design.IsNomadic ? " · nomadic empire" : "")</dd>
                     <dt>Civics</dt><dd>@Names(design.Civics)</dd>
                     <dt>Tradition trees</dt><dd>@string.Join(", ", strategy.Traditions.Select(t => _ref.Label(t.Tree)).DefaultIfEmpty("—"))</dd>
                     <dt>Ascension perks</dt><dd>@string.Join(", ", strategy.AscensionPerks.Select(p => _ref.Label(p.Perk)).DefaultIfEmpty("—"))</dd>
@@ -188,10 +190,13 @@
         </div>
     </section>
 
-    @if (Steps[_step].Parts.Length > 0)
-    {
-        <aside class="advisor" aria-labelledby="advisor-h">
-            <h3 id="advisor-h">Suggestions</h3>
+    <aside class="advisor" aria-label="Design assistant">
+        <DesignChat Draft="_draft" Rules="_rules" Ref="_ref" OnChanged="Changed" />
+
+        @if (Steps[_step].Parts.Length > 0 && AiUnavailable is null)
+        {
+            <details class="quick">
+                <summary>Quick suggestions for this step</summary>
             @if (AiUnavailable is { } why)
             {
                 <p class="muted small">@why</p>
@@ -232,8 +237,9 @@
                     <p class="muted tiny">@advice.Usage</p>
                 }
             }
-        </aside>
-    }
+            </details>
+        }
+    </aside>
 </div>
 
 @code {
@@ -297,7 +303,7 @@
     }
 
     private string? AiUnavailable => ChatClientFactory.Incomplete(AiSettings.CurrentValue) is { } why
-        ? $"Suggestions need an AI provider ({why.TrimEnd('.')}). Set one up in Settings; the wizard works without it."
+        ? $"Suggestions need an AI provider ({why.TrimEnd('.')}). Set one up in Settings; the designer works without it."
         : null;
 
     // ---------------------------------------------------------------- Suggestions
@@ -578,6 +584,7 @@
             $"Ethics: {Names(design.Ethics)}",
             $"Authority: {Names(design.Authority is { } a ? [a] : [])}",
             $"Origin: {Names(design.Origin is { } o ? [o] : [])}",
+            $"Empire type: {(design.IsNomadic ? "nomadic (lives on arkships; Nomads DLC)" : "planet-bound (not nomadic)")}",
             $"Civics: {Names(design.Civics)}",
         };
         if (_draft.Trees.Any(t => t.Tree.Length > 0))
@@ -606,7 +613,7 @@
         _error = null;
         try
         {
-            var (planId, _) = await Plans.SaveAsync(null, PlanKind.Template, _draft.Name, _draft.ToDesign(), _draft.ToStrategy(), "Made with the wizard");
+            var (planId, _) = await Plans.SaveAsync(null, PlanKind.Template, _draft.Name, _draft.ToDesign(), _draft.ToStrategy(), "Made with the Empire Designer");
             Navigation.NavigateTo($"library?plan={planId}");
         }
         catch (Exception ex)

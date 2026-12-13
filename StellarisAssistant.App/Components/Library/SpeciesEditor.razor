@@ -31,7 +31,7 @@
 @Origin
 @if (forcedPreference is { } set)
 {
-    <p class="hint">World preference: <strong>@Rules.Catalog.Name(set)</strong>, set by the origin.</p>
+    <p class="hint">World preference: <strong>@Rules.Catalog.Name(set)</strong>, set by @(Design.IsNomadic && !Secondary ? "being nomadic" : "the origin").</p>
 }
 else if (Rules.HasPreference(Species.ToDesign()))
 {
@@ -82,10 +82,10 @@ else if (Rules.HasPreference(Species.ToDesign()))
     /// <summary>Between the species class and the world preference: the origin picker for the founder species (an origin can set the preference).</summary>
     [Parameter] public RenderFragment? Origin { get; set; }
 
-    /// <summary>Name, class and world preference (the wizard shows them on their own step).</summary>
+    /// <summary>Name, class and world preference (the Empire Designer shows them on their own step).</summary>
     [Parameter] public bool ShowIdentity { get; set; } = true;
 
-    /// <summary>The traits (the wizard's next step).</summary>
+    /// <summary>The traits (the Empire Designer's next step).</summary>
     [Parameter] public bool ShowTraits { get; set; } = true;
     [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
 

@@ -1,4 +1,4 @@
--- Every saved version of a plan, newest = highest version. Versions are never updated, only added
+﻿-- Every saved version of a plan, newest = highest version. Versions are never updated, only added
 -- (sp_save_plan), so "what did the plan say in 2240" is a lookup.
 --
 -- The design is typed columns, arrays for the lists (text[]), so the rules engine and queries can use
@@ -12,6 +12,7 @@
 -- The founder species has an archetype (what decides its trait points and which traits it can take):
 -- BIOLOGICAL (organic), LITHOID or MACHINE. Some origins and civics add a second starting species
 -- (Syncretic Evolution, Necrophage, Machine Servitors...): its columns are null/empty without one.
+-- is_nomadic is the designer's Nomads choice (the Nomads DLC): a nomadic empire lives on arkships.
 CREATE TABLE IF NOT EXISTS empire_plan_versions
 (
     plan_id       bigint      NOT NULL REFERENCES empire_plans (plan_id) ON DELETE CASCADE,
@@ -26,6 +27,8 @@ CREATE TABLE IF NOT EXISTS empire_plan_versions
     authority     text,
     civics        text[]      NOT NULL DEFAULT '{}',
     origin        text,
+    -- A nomadic empire (the empire designer's Nomads toggle): it decides which origins and civics fit.
+    is_nomadic    boolean     NOT NULL DEFAULT false,
     strategy      jsonb       NOT NULL DEFAULT '{"traditions": [], "ascension_perks": [], "notes": ""}',
     -- What changed in this version, in the player's words (optional).
     note          text        NOT NULL DEFAULT '',

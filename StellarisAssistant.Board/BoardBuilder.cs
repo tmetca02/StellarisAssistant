@@ -32,17 +32,21 @@ public static class BoardBuilder
   /// <param name="technologies">Every technology in the game's reference data, for the research tab; empty leaves it out.</param>
   /// <param name="storedDates">Dates of the stored snapshots (fn_get_snapshots), so the timeline only offers years
   /// that can be rebuilt; null treats every metrics year as available.</param>
+  /// <param name="bookmarkDates">Dates of the bookmark snapshots: the timeline shows their years, and single years
+  /// only near the year shown (see <see cref="TimelineYears"/>). Null shows every year.</param>
   public static SectorBoard Build(
     long gameId,
     JsonObject state,
     IReadOnlyList<SnapshotMetrics> metrics,
     bool isHistorical,
     IReadOnlyList<TechCatalogEntry>? technologies = null,
-    IReadOnlyList<string>? storedDates = null)
+    IReadOnlyList<string>? storedDates = null,
+    IReadOnlyList<string>? bookmarkDates = null)
   {
     var date = (string?)state["meta"]?["date"] ?? string.Empty;
     var empire = Read<Empire>(state, "empire");
     var budget = Read<Budget>(state, "budget");
+    var reserves = Read<OperationalReserves>(state, "operational_reserves");
     var research = Read<Research>(state, "research");
     var planets = ReadKeyed<Planet>(state, "planets");
     var fleets = ReadKeyed<Fleet>(state, "fleets").Values.ToList();
@@ -66,7 +70,8 @@ public static class BoardBuilder
       IsHistorical = isHistorical,
       ComparedWith = previous?.GameDate,
       TrendSince = trendBase?.GameDate,
-      Economy = BuildEconomy(budget, previous, trendBase),
+      Economy = BuildEconomy(budget, previous, trendBase, reserves),
+      Reserves = reserves,
       StrategicResources = BuildStrategic(budget),
       Market = BuildMarket(budget),
       DeficitCharge = deficits?.EstimatedCharge ?? 0,
@@ -81,7 +86,7 @@ public static class BoardBuilder
       Ideology = BuildIdeology(ideologies, ideologyState, empire),
       Colonies = planets.Count,
       Pops = empire?.Pops ?? planets.Values.Sum(p => p.Pops),
-      Timeline = BuildTimeline(metrics, date, storedDates),
+      Timeline = BuildTimeline(metrics, date, storedDates, isHistorical, bookmarkDates),
     };
   }
 
@@ -168,14 +173,42 @@ public static class BoardBuilder
       ?? metrics.FirstOrDefault(m => string.CompareOrdinal(m.GameDate, oneYear) <= 0);
   }
 
-  private static List<EconomyLine> BuildEconomy(Budget? budget, SnapshotMetrics? previous, SnapshotMetrics? trendBase) =>
-    EconomyResources
+  private static List<EconomyLine> BuildEconomy(Budget? budget, SnapshotMetrics? previous, SnapshotMetrics? trendBase, OperationalReserves? reserves)
+  {
+    var lines = EconomyResources
       .Select(resource =>
       {
         var line = Line(budget, resource, previous is null ? null : PreviousNet(previous, resource));
         return trendBase is null ? line : line with { Trend = line.Net - PreviousNet(trendBase, resource) };
       })
       .ToList();
+
+    if (reserves is null)
+    {
+      return lines;
+    }
+
+    // Nomads: energy and minerals are one bottomless pool, so their own stockpiles mean nothing. One line
+    // for the pool, in Energy's place: the two nets together, the pool's amount, months until it's empty.
+    var energy = lines.Single(l => l.Resource == "energy");
+    var minerals = lines.Single(l => l.Resource == "minerals");
+    var net = energy.Net + minerals.Net;
+    var pooled = new EconomyLine(
+      "operational_reserves",
+      "Operational Reserves",
+      reserves.Amount,
+      net,
+      energy.NetChange is { } e && minerals.NetChange is { } m ? e + m : null,
+      net < 0 && reserves.Amount > 0 ? reserves.Amount / -net : null,
+      energy.Market + minerals.Market)
+    {
+      Trend = energy.Trend is { } et && minerals.Trend is { } mt ? et + mt : null,
+    };
+
+    lines[lines.IndexOf(energy)] = pooled;
+    lines.Remove(minerals);
+    return lines;
+  }
 
   /// <summary>Strategic resources with anything to show: a stockpile, income or spending, or market orders.</summary>
   private static List<EconomyLine> BuildStrategic(Budget? budget) =>
@@ -478,9 +511,49 @@ public static class BoardBuilder
   /// metrics but no stored state (deltas deleted before they were kept) is listed as unavailable,
   /// rather than silently showing the bookmark before it.
   /// </summary>
-  private static List<TimelineYear> BuildTimeline(IReadOnlyList<SnapshotMetrics> metrics, string shownDate, IReadOnlyList<string>? storedDates)
+  private static List<TimelineYear> BuildTimeline(
+    IReadOnlyList<SnapshotMetrics> metrics, string shownDate, IReadOnlyList<string>? storedDates, bool isHistorical, IReadOnlyList<string>? bookmarkDates)
   {
     var shownYear = YearOf(shownDate);
+    var all = AllTimelineYears(metrics, shownYear, storedDates);
+    if (bookmarkDates is null || all.Count == 0)
+    {
+      return all;
+    }
+
+    var keep = TimelineYears(all.Select(y => y.Year).ToList(), bookmarkDates.Select(YearOf).ToHashSet(), shownYear, isHistorical);
+    return all.Where(y => keep.Contains(y.Year)).ToList();
+  }
+
+  /// <summary>Years on either side of a picked year that the timeline lists one by one.</summary>
+  public const int TimelineWindow = 5;
+
+  /// <summary>
+  /// Which years the timeline lists, so a long game doesn't fill a row with buttons: every bookmark year,
+  /// the latest year, and the single years around the year shown. On the live board that's the years
+  /// since the last bookmark (2240, 2241…2246); for a picked earlier year, the five on either side of it
+  /// (2225…2235 around 2230) instead.
+  /// </summary>
+  public static IReadOnlySet<int> TimelineYears(IReadOnlyList<int> years, IReadOnlySet<int> bookmarkYears, int shownYear, bool isHistorical)
+  {
+    var latest = years.Max();
+    var keep = new HashSet<int>(bookmarkYears) { latest };
+    if (isHistorical)
+    {
+      keep.UnionWith(years.Where(y => Math.Abs(y - shownYear) <= TimelineWindow));
+    }
+    else
+    {
+      var lastBookmark = bookmarkYears.Where(y => y <= latest).DefaultIfEmpty(years.Min()).Max();
+      keep.UnionWith(years.Where(y => y >= lastBookmark));
+    }
+
+    return keep;
+  }
+
+  /// <summary>Every year with a save.</summary>
+  private static List<TimelineYear> AllTimelineYears(IReadOnlyList<SnapshotMetrics> metrics, int shownYear, IReadOnlyList<string>? storedDates)
+  {
     var stored = storedDates?
       .GroupBy(YearOf)
       .ToDictionary(g => g.Key, g => g.Max(StringComparer.Ordinal)!);

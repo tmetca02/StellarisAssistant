@@ -232,3 +232,8 @@
 /* Diplomacy tab: threats beside the full list of known empires. */
 .grid.diplomacy { margin-top: 12px; }
 @container (min-width: 760px) { .grid.diplomacy { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+
+/* Nomads: the Operational Reserves pool and its stage, above the economy table. */
+.reserves { margin: 0 0 8px; font-size: 13px; }
+.reserves.warn strong { color: var(--sa-warn); }
+.reserves.bad strong { color: var(--sa-bad); }

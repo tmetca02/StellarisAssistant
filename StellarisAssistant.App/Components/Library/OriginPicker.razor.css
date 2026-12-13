@@ -13,3 +13,5 @@ select {
 }
 select:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 1px; }
 .hint { margin: 6px 0 0; font-size: 12px; color: var(--sa-muted); }
+.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--sa-text); font-weight: 400; cursor: pointer; }
+.check input { width: 16px; height: 16px; accent-color: var(--sa-accent); }

@@ -19,7 +19,8 @@ public sealed record SpeciesDesign(string Name, string Archetype, IReadOnlyList<
 /// <summary>
 /// The empire a plan designs (keys, as in the game files). Ethics, authority, civics and origin belong to
 /// the empire; traits to a species. <see cref="SecondarySpecies"/> is the second starting species some
-/// origins and civics add (Syncretic Evolution, Necrophage...), or null.
+/// origins and civics add (Syncretic Evolution, Necrophage...), or null. <see cref="IsNomadic"/> is the
+/// designer's Nomads toggle (Nomads DLC): some origins and civics are only for nomadic empires, others never.
 /// </summary>
 public sealed record EmpireDesign(
   SpeciesDesign Species,
@@ -27,7 +28,8 @@ public sealed record EmpireDesign(
   IReadOnlyList<string> Ethics,
   string? Authority,
   IReadOnlyList<string> Civics,
-  string? Origin)
+  string? Origin,
+  bool IsNomadic = false)
 {
   public static EmpireDesign Empty { get; } = new(SpeciesDesign.Empty, null, [], null, [], null);
 }

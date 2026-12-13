@@ -7,6 +7,8 @@
     var treeKeys = Draft.Trees.Select(x => x.Tree).ToList();
     var perkKeys = Draft.Perks.Select(x => x.Perk).ToList();
 }
+@if (ShowTrees)
+{
 <h3>Tradition trees, in order</h3>
 <p class="hint">A game finishes @PlanStrategy.TreeSlots trees. Picking a tree fills in its traditions in game order; reorder them to plan which to take first.</p>
 @for (var i = 0; i < Draft.Trees.Count; i++)
@@ -36,6 +38,10 @@
     </div>
 }
 
+}
+
+@if (ShowPerks)
+{
 <h3>Ascension perks, in order</h3>
 <p class="hint">An empire can take @PlanStrategy.PerkSlots ascension perks. Each slot only offers perks that fit there: a perk that needs three perks first starts at slot 4, and an ascension tree needs its path perk in the plan.</p>
 @for (var i = 0; i < Draft.Perks.Count; i++)
@@ -65,13 +71,19 @@
         }
     </div>
 }
-
+}
 
 @code {
     [Parameter, EditorRequired] public PlanDraft Draft { get; set; } = default!;
     [Parameter, EditorRequired] public EmpireDesign Design { get; set; } = default!;
     [Parameter, EditorRequired] public DesignRules Rules { get; set; } = default!;
     [Parameter, EditorRequired] public ReferenceLists Ref { get; set; } = default!;
+
+    /// <summary>Show the tradition tree slots (the Library shows trees and perks on separate tabs).</summary>
+    [Parameter] public bool ShowTrees { get; set; } = true;
+
+    /// <summary>Show the ascension perk slots.</summary>
+    [Parameter] public bool ShowPerks { get; set; } = true;
 
     /// <summary>Raised after a slot changes, so the page re-runs the rules.</summary>
     [Parameter] public EventCallback OnChanged { get; set; }

@@ -270,7 +270,7 @@ public static class CountryTriggers
       case "is_country_type":
         return Leaf(text == "default", text == "default" ? "a regular empire" : null, c, want);
       case "is_nomadic":
-        return Leaf(!yes, "a nomadic empire", c, want, yes);
+        return Leaf(design.IsNomadic == yes, yes ? "a nomadic empire" : "a non-nomadic empire", c, want, yes);
       case "has_ascension_perk":
         return Leaf(f.PerksBefore.Contains(text) == yes, $"{name(text)} taken earlier", c, want, yes);
       case "num_ascension_perks" when int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var perks):

@@ -21,17 +21,19 @@ internal sealed class BoardService(
   public async Task<SectorBoard?> BuildAsync(long gameId, string? atDate = null, CancellationToken cancellationToken = default)
   {
     var metrics = await snapshots.GetMetricsAsync(gameId, cancellationToken: cancellationToken);
-    var stored = (await snapshots.GetSnapshotsAsync(gameId, cancellationToken)).Select(s => s.GameDate).ToList();
+    var snapshotList = await snapshots.GetSnapshotsAsync(gameId, cancellationToken);
+    var stored = snapshotList.Select(s => s.GameDate).ToList();
+    var bookmarks = snapshotList.Where(s => s.Kind == SnapshotKind.Bookmark).Select(s => s.GameDate).ToList();
     var technologies = await TechnologiesAsync(cancellationToken);
 
     if (atDate is null)
     {
       var current = await snapshots.GetCurrentStateAsync(gameId, cancellationToken);
-      return current is null ? null : await WithEvolutionAsync(await WithPlanAsync(BoardBuilder.Build(gameId, current.State, metrics, isHistorical: false, technologies, stored), current.State, cancellationToken), current.State, cancellationToken);
+      return current is null ? null : await WithEvolutionAsync(await WithPlanAsync(BoardBuilder.Build(gameId, current.State, metrics, isHistorical: false, technologies, stored, bookmarks), current.State, cancellationToken), current.State, cancellationToken);
     }
 
     var historical = await snapshots.GetStateAtAsync(gameId, atDate, cancellationToken);
-    return historical is null ? null : await WithEvolutionAsync(await WithPlanAsync(BoardBuilder.Build(gameId, historical.State, metrics, isHistorical: true, technologies, stored), historical.State, cancellationToken), historical.State, cancellationToken);
+    return historical is null ? null : await WithEvolutionAsync(await WithPlanAsync(BoardBuilder.Build(gameId, historical.State, metrics, isHistorical: true, technologies, stored, bookmarks), historical.State, cancellationToken), historical.State, cancellationToken);
   }
 
   /// <summary>The board with the Adaptive Evolution tab, for an Evolutionary Predators game: pools from the traits' tags, gains from the roll log.</summary>

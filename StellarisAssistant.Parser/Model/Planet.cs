@@ -8,6 +8,9 @@ public sealed record Planet
 {
   public required string ColonyId { get; init; }
   public required string PlanetId { get; init; }
+
+  /// <summary>The colony rides an arkship (a nomadic empire); <see cref="PlanetId"/> is then "ship:&lt;id&gt;".</summary>
+  public bool IsArkship { get; init; }
   public required string Name { get; init; }
   public required string Class { get; init; }
   public required string ClassKey { get; init; }

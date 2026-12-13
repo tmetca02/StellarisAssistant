@@ -32,6 +32,10 @@ public sealed class PlanDraft
     public bool HasSecondSpecies { get; set; }
 
     public string Origin { get; set; } = string.Empty;
+
+    /// <summary>The designer's Nomads toggle: a nomadic empire (arkships), which changes the origins and civics that fit.</summary>
+    public bool IsNomadic { get; set; }
+
     public string Authority { get; set; } = string.Empty;
     public List<string> Ethics { get; init; } = [];
     public List<string> Civics { get; init; } = [];
@@ -58,6 +62,7 @@ public sealed class PlanDraft
         SecondSpecies = SpeciesDraft.From(plan.Design.SecondarySpecies ?? SpeciesDesign.Empty),
         HasSecondSpecies = plan.Design.SecondarySpecies is not null,
         Origin = plan.Design.Origin ?? string.Empty,
+        IsNomadic = plan.Design.IsNomadic,
         Authority = plan.Design.Authority ?? string.Empty,
         Ethics = [.. plan.Design.Ethics],
         Civics = [.. plan.Design.Civics],
@@ -67,7 +72,7 @@ public sealed class PlanDraft
     };
 
     public EmpireDesign ToDesign() =>
-        new(Species.ToDesign(), HasSecondSpecies ? SecondSpecies.ToDesign() : null, Ethics, Blank(Authority), Civics, Blank(Origin));
+        new(Species.ToDesign(), HasSecondSpecies ? SecondSpecies.ToDesign() : null, Ethics, Blank(Authority), Civics, Blank(Origin), IsNomadic);
 
     /// <summary>The filled slots, in order (empty slots are left out).</summary>
     public PlanStrategy ToStrategy() => new(

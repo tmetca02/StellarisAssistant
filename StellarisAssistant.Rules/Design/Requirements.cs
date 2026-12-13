@@ -10,7 +10,8 @@ public sealed record DesignFacts(
   IReadOnlySet<string> Civics,
   string? Origin,
   string Archetype,
-  IReadOnlySet<string> Traits);
+  IReadOnlySet<string> Traits,
+  bool IsNomadic = false);
 
 /// <summary>A requirement list's verdict.</summary>
 /// <param name="Unmet">Why it fails, in words ("needs Materialist or Fanatic Materialist").</param>
@@ -86,7 +87,9 @@ public static class Requirements
       case "always":
         return Fail((string?)value != "no", "can't be picked", unmet);
       case "is_nomadic":
-        return Fail((string?)value != "yes", "nomadic empires only", unmet);
+        return (string?)value == "no"
+          ? Fail(!facts.IsNomadic, "not for nomadic empires", unmet)
+          : Fail(facts.IsNomadic, "nomadic empires only", unmet);
       case "AND" when value is JsonArray inner:
         return All(inner, facts, name, unmet, notChecked);
       case "OR" when value is JsonArray inner:

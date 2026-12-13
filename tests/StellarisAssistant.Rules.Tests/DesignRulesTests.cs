@@ -75,6 +75,10 @@ public class DesignRulesTests
       potential = { ethics = { value = ethic_gestalt_consciousness } authority = { value = auth_hive_mind } }
       """, new JsonObject { ["cost"] = 1.0 }),
     Item(RefKind.Civic, "civic_old", "Old", "", new JsonObject { ["cost"] = 1.0, ["playable"] = "no" }),
+    Item(RefKind.Civic, "civic_star_seekers", "Star Seekers", "potential = { ethics = { NOT = { value = ethic_gestalt_consciousness } } } possible = { is_nomadic = yes }", new JsonObject { ["cost"] = 1.0 }),
+    Item(RefKind.Civic, "civic_mining_guilds", "Mining Guilds", "potential = { ethics = { NOT = { value = ethic_gestalt_consciousness } } } possible = { is_nomadic = no }", new JsonObject { ["cost"] = 1.0 }),
+    Item(RefKind.Origin, "origin_default_nomads", "Nomadic Unification", "possible = { is_nomadic = yes }"),
+    Preference("trait_pc_ark_preference", "Arkship Preference", pickable: false),
     Item(RefKind.Origin, "origin_default", "Prosperous Unification", "potential = { always = yes }"),
     Item(RefKind.Origin, "origin_lost_makers", "Lost Makers", """
       potential = { ethics = { value = ethic_gestalt_consciousness } authority = { value = auth_hive_mind } }
@@ -137,6 +141,26 @@ public class DesignRulesTests
     string[]? ethics = null, string? authority = null, string[]? civics = null, string? origin = null,
     string archetype = "BIOLOGICAL", string[]? traits = null, SpeciesDesign? second = null) =>
     new(new SpeciesDesign("Kel", archetype, traits ?? []), second, ethics ?? [], authority, civics ?? [], origin);
+
+  [Fact]
+  public void Being_nomadic_decides_the_nomad_only_and_planet_bound_options_and_sets_arkship_preference()
+  {
+    var settled = Design(["ethic_fanatic_materialist", "ethic_egalitarian"], "auth_democratic");
+    var nomads = settled with { IsNomadic = true };
+
+    static bool Blocked(IReadOnlyList<DesignOption> options, string key) => options.SingleOrDefault(o => o.Key == key) is not { } o || o.IsBlocked;
+
+    Assert.True(Blocked(Rules.OriginOptions(settled), "origin_default_nomads"));
+    Assert.False(Blocked(Rules.OriginOptions(nomads), "origin_default_nomads"));
+    Assert.True(Blocked(Rules.CivicOptions(settled), "civic_star_seekers"));
+    Assert.False(Blocked(Rules.CivicOptions(nomads), "civic_star_seekers"));
+    Assert.False(Blocked(Rules.CivicOptions(settled), "civic_mining_guilds"));
+    Assert.True(Blocked(Rules.CivicOptions(nomads), "civic_mining_guilds"));
+
+    Assert.Equal("trait_pc_ark_preference", Rules.ForcedPreference(nomads, secondary: false));
+    Assert.Null(Rules.ForcedPreference(settled, secondary: false));
+    Assert.Contains(Rules.Validate(nomads with { Civics = ["civic_mining_guilds"] }), i => i.Message.Contains("not for nomadic empires"));
+  }
 
   [Fact]
   public void Two_fanatics_on_one_axis_are_refused_both_for_points_and_for_the_axis()

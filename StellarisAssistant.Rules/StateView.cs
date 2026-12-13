@@ -14,6 +14,7 @@ public sealed class StateView(JsonObject state)
 {
   private Empire? _empire;
   private Budget? _budget;
+  private OperationalReserves? _reserves;
   private Dictionary<string, Planet>? _planets;
   private List<Fleet>? _fleets;
   private List<KnownNeighbor>? _neighbors;
@@ -29,6 +30,9 @@ public sealed class StateView(JsonObject state)
 
   public Empire? Empire => _empire ??= Read<Empire>("empire");
   public Budget? Budget => _budget ??= Read<Budget>("budget");
+
+  /// <summary>A nomadic empire's pooled energy and minerals, or null.</summary>
+  public OperationalReserves? Reserves => _reserves ??= Read<OperationalReserves>("operational_reserves");
   public IReadOnlyDictionary<string, Planet> Planets => _planets ??= ReadKeyed<Planet>("planets");
   public IReadOnlyList<Fleet> Fleets => _fleets ??= ReadKeyed<Fleet>("fleets").Values.ToList();
 

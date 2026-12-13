@@ -105,7 +105,7 @@ public sealed partial class SaveContext
       var governor = Save.Colony(colonyId)?.Str("governor");
       if (IsId(governor))
       {
-        governors[governor!] = $"Governor of {PlanetName(ColonyPlanet(colonyId).PlanetId)}";
+        governors[governor!] = $"Governor of {ColonyName(colonyId)}";
       }
     }
 

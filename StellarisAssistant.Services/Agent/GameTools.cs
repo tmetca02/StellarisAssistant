@@ -82,7 +82,14 @@ public sealed class GameTools(
       },
       board.DeficitCharge > 0 || board.GameDeficitCharge > 0 ? Round(board.GameDeficitCharge ?? board.DeficitCharge) : null,
       live.Count(a => a.Status == AlertStatus.Open),
-      live.Count(a => a.Status is AlertStatus.Open or AlertStatus.Acknowledged && a.Severity == AlertSeverity.Critical));
+      live.Count(a => a.Status is AlertStatus.Open or AlertStatus.Acknowledged && a.Severity == AlertSeverity.Critical))
+    {
+      OperationalReserves = board.Reserves is { } r
+        ? $"{r.StageName}: {Round(r.Amount)} of {Round(r.Capacity)}"
+          + (r.StageStarts.Count > r.Stage + 1 ? $", next stage at {Round(r.StageStarts[r.Stage + 1])}" : "")
+          + (r.Stage > 0 && r.Stage < r.StageStarts.Count ? $", drops a stage below {Round(r.StageStarts[r.Stage])}" : "")
+        : null,
+    };
   }
 
   [Description("The player's colonies with stability, pops, free housing, vacant jobs, idle pops (and their fallback job) and the board's flags. Optionally only one sector; the colonies outside any sector are the sector \"Frontier\".")]
@@ -669,7 +676,14 @@ public sealed record EmpireOverview(
   FleetSummary Fleets,
   double? PlanetDeficitTradeCost,
   int OpenAlerts,
-  int CriticalAlerts);
+  int CriticalAlerts)
+{
+  /// <summary>
+  /// Nomadic empires: energy and minerals are one pool, Operational Reserves (the economy's
+  /// "operational_reserves" line), with stages Critical, Struggling, Stable and Thriving. Null otherwise.
+  /// </summary>
+  public string? OperationalReserves { get; init; }
+}
 
 /// <param name="Market">The monthly market orders' part of Net (null without orders).</param>
 /// <param name="RunwayMonths">Months until the stockpile runs out at this net; null when it isn't shrinking.</param>

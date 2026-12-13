@@ -248,8 +248,7 @@ public sealed partial class SaveContext
     switch (scope)
     {
       case "colony":
-        var planetId = ColonyPlanet(id).PlanetId;
-        return planetId.Length > 0 ? PlanetName(planetId) : $"colony {id}";
+        return ColonyName(id);
       case "megastructure":
         if (Save.Section("megastructures")?.Get(id) is { } mega && mega.Str("type").StartsWith("galactic_halls", StringComparison.Ordinal))
         {

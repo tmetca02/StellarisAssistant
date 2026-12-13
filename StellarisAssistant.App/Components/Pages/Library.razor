@@ -33,7 +33,7 @@
 <div class="library">
     <nav class="list" aria-label="Plans">
         <div class="row">
-            <a class="btn primary" href="library/wizard">New with the wizard</a>
+            <a class="btn primary" href="library/designer">New in the Empire Designer</a>
             <button type="button" class="btn" @onclick="NewTemplate">New template</button>
         </div>
 
@@ -95,43 +95,6 @@
                 <p class="notice" role="status">Showing version @older. Save to make it the newest version again.</p>
             }
 
-            <label for="plan-name">Name</label>
-            <input id="plan-name" @bind="draft.Name" @bind:event="oninput" />
-
-            @if (draft.PlanId is { } id && _games is { Count: > 0 })
-            {
-                @if (draft.Kind == PlanKind.Template)
-                {
-                    <label for="run-game">Start a run for a game</label>
-                    <div class="row">
-                        <select id="run-game" @bind="_runGameId">
-                            <option value="0">Pick a game…</option>
-                            @foreach (var game in _games)
-                            {
-                                <option value="@game.GameId">@game.EmpireName (@game.SaveFolder)</option>
-                            }
-                        </select>
-                        <button type="button" class="btn" disabled="@(_runGameId == 0 || _busy)" @onclick="StartRunAsync">Start run</button>
-                    </div>
-                    <p class="hint">Copies the template's latest saved version. The game stops following any run it had.</p>
-                }
-                else
-                {
-                    <label for="link-game">Game it follows</label>
-                    <select id="link-game" value="@(draft.GameId ?? 0)" @onchange="LinkAsync" disabled="@_busy">
-                        <option value="0">None</option>
-                        @foreach (var game in _games)
-                        {
-                            <option value="@game.GameId">@game.EmpireName (@game.SaveFolder)</option>
-                        }
-                    </select>
-                    @if (draft.SourceName is { } source)
-                    {
-                        <p class="hint">Started from version @draft.SourceVersion of the template “@source”.</p>
-                    }
-                }
-            }
-
             @{
                 var design = draft.ToDesign();
                 var issues = _rules.Validate(design, draft.ToStrategy());
@@ -143,82 +106,167 @@
                 var civics = _rules.CivicOptions(design);
             }
 
-            <h3>Founder species</h3>
-            <p class="hint">The species class comes first: it decides which origins, authorities and civics fit. The origin comes before the world preference, since some origins set it.</p>
-            <SpeciesEditor Species="draft.Species" Rules="_rules" Design="design" Secondary="false" Id="species" OnChanged="Changed">
-                <Origin><OriginPicker Draft="draft" Rules="_rules" OnChanged="Changed" /></Origin>
-            </SpeciesEditor>
-
-            <h3>Empire</h3>
-            <p class="hint">Ethics, authority and civics belong to the empire (the origin too, picked above); traits to its species. Options that don't fit the rest of the design are greyed out with the reason.</p>
-            <KeyList Label="Ethics" Items="draft.Ethics" Id="ethics"
-                     Options="RefOption.From(_rules.EthicOptions(design), RefOption.Points)"
-                     NameOf="EthicLabel" Describe="_rules.Catalog.InfoOf" OnChanged="Changed"
-                     Summary="@($"{spent} of {DesignCatalog.EthicsPoints} points")" SummaryIsBad="@(spent != DesignCatalog.EthicsPoints)" />
-            <div>
-                    <label for="authority">Authority</label>
-                    <select id="authority" @bind="draft.Authority">
-                        <option value="">—</option>
-                        @foreach (var item in authorities.Where(o => !o.IsBlocked || o.Key == draft.Authority))
+            <div class="tabs" role="tablist" aria-label="Plan sections">
+                @foreach (var (key, label) in Tabs)
+                {
+                    var tab = key;
+                    <button type="button" role="tab" id="@($"tab-{tab}")" aria-controls="@($"panel-{tab}")" aria-selected="@(_tab == tab ? "true" : "false")"
+                            class="tab @(_tab == tab ? "active" : "")" @onclick="() => _tab = tab">
+                        @label
+                        @if (tab == "main" && issues.Any(i => i.Level != DesignIssueLevel.Note))
                         {
-                            <option value="@item.Key">@Option(item)</option>
+                            <span class="tab-badge" aria-label="design issues">@issues.Count(i => i.Level != DesignIssueLevel.Note)</span>
                         }
-                    </select>
-                    @if (draft.Authority.Length > 0)
-                    {
-                        <ItemInfoView Title="@_rules.Catalog.Name(draft.Authority)" Info="_rules.Catalog.InfoOf(draft.Authority)" />
-                    }
-                    <NotListed Options="authorities.Where(o => o.Key != draft.Authority).ToList()" What="authorities" />
+                    </button>
+                }
             </div>
-            <KeyList Label="Civics" Items="draft.Civics" Id="civics"
-                     Options="RefOption.From(civics, CivicCost)"
-                     NameOf="_rules.Catalog.Name" Describe="_rules.Catalog.InfoOf" OnChanged="Changed"
-                     Summary="@($"{civicsUsed} of {civicsAvailable} civic points")" SummaryIsBad="@(civicsUsed > civicsAvailable)" />
-            <NotListed Options="civics" What="civics" />
 
-            @if (sources.Count > 0 || draft.HasSecondSpecies)
-            {
-                <h3>Second species</h3>
-                @if (sources.Count > 0)
+            <div class="tab-panel" role="tabpanel" id="@($"panel-{_tab}")" aria-labelledby="@($"tab-{_tab}")">
+                @if (_tab == "species")
                 {
-                    <p class="hint">@string.Join(" and ", sources.Select(s => s.Name)) add@(sources.Count == 1 ? "s" : "") a second starting species.</p>
-                }
-                <label class="check"><input type="checkbox" checked="@draft.HasSecondSpecies" @onchange="e => draft.HasSecondSpecies = e.Value is true" /> This design has a second species</label>
-                @if (draft.HasSecondSpecies)
-                {
-                    <SpeciesEditor Species="draft.SecondSpecies" Rules="_rules" Design="design" Secondary="true" Id="second-species" OnChanged="Changed" />
-                }
-            }
+                    <h3>Founder species</h3>
+                    <p class="hint">The species class comes first: it decides which origins, authorities and civics fit. The origin comes before the world preference, since some origins set it.</p>
+                    <SpeciesEditor Species="draft.Species" Rules="_rules" Design="design" Secondary="false" Id="species" OnChanged="Changed">
+                        <Origin><OriginPicker Draft="draft" Rules="_rules" OnChanged="Changed" /></Origin>
+                    </SpeciesEditor>
 
-            <section class="check-panel" aria-labelledby="check-h">
-                <h3 id="check-h">Design check</h3>
-                @if (_rules.Catalog.Ethics.Count == 0)
-                {
-                    <p class="muted small">The game's reference data isn't loaded, so the design can't be checked.</p>
-                }
-                else if (issues.All(i => i.Level == DesignIssueLevel.Note))
-                {
-                    <p class="ok small">Valid for the empire designer, as far as these rules go.</p>
-                }
-                <ul class="issues">
-                    @foreach (var issue in issues.OrderBy(i => i.Level))
+                    @if (sources.Count > 0 || draft.HasSecondSpecies)
                     {
-                        <li class="issue @issue.Level.ToString().ToLowerInvariant()">
-                            <span class="level">@issue.Level</span>
-                            <span class="area">@issue.Area</span>
-                            <span>@issue.Message</span>
-                        </li>
+                        <h3>Second species</h3>
+                        @if (sources.Count > 0)
+                        {
+                            <p class="hint">@string.Join(" and ", sources.Select(s => s.Name)) add@(sources.Count == 1 ? "s" : "") a second starting species.</p>
+                        }
+                        <label class="check"><input type="checkbox" checked="@draft.HasSecondSpecies" @onchange="e => draft.HasSecondSpecies = e.Value is true" /> This design has a second species</label>
+                        @if (draft.HasSecondSpecies)
+                        {
+                            <SpeciesEditor Species="draft.SecondSpecies" Rules="_rules" Design="design" Secondary="true" Id="second-species" OnChanged="Changed" />
+                        }
                     }
-                </ul>
-            </section>
 
-            <TraditionSlots Draft="draft" Design="design" Rules="_rules" Ref="_ref" OnChanged="Changed" />
+                }
+                @if (_tab == "empire")
+                {
+                    <h3>Empire</h3>
+                    <p class="hint">Ethics, authority and civics belong to the empire (the origin too, on the Species tab); traits to its species. Options that don't fit the rest of the design are greyed out with the reason.</p>
+                    <KeyList Label="Ethics" Items="draft.Ethics" Id="ethics"
+                             Options="RefOption.From(_rules.EthicOptions(design), RefOption.Points)"
+                             NameOf="EthicLabel" Describe="_rules.Catalog.InfoOf" OnChanged="Changed"
+                             Summary="@($"{spent} of {DesignCatalog.EthicsPoints} points")" SummaryIsBad="@(spent != DesignCatalog.EthicsPoints)" />
+                    <div>
+                            <label for="authority">Authority</label>
+                            <select id="authority" @bind="draft.Authority">
+                                <option value="">—</option>
+                                @foreach (var item in authorities.Where(o => !o.IsBlocked || o.Key == draft.Authority))
+                                {
+                                    <option value="@item.Key">@Option(item)</option>
+                                }
+                            </select>
+                            @if (draft.Authority.Length > 0)
+                            {
+                                <ItemInfoView Title="@_rules.Catalog.Name(draft.Authority)" Info="_rules.Catalog.InfoOf(draft.Authority)" />
+                            }
+                            <NotListed Options="authorities.Where(o => o.Key != draft.Authority).ToList()" What="authorities" />
+                    </div>
+                    <KeyList Label="Civics" Items="draft.Civics" Id="civics"
+                             Options="RefOption.From(civics, CivicCost)"
+                             NameOf="_rules.Catalog.Name" Describe="_rules.Catalog.InfoOf" OnChanged="Changed"
+                             Summary="@($"{civicsUsed} of {civicsAvailable} civic points")" SummaryIsBad="@(civicsUsed > civicsAvailable)" />
+                    <NotListed Options="civics" What="civics" />
 
-            <label for="plan-notes">Notes</label>
-            <textarea id="plan-notes" rows="4" @bind="draft.Notes" @bind:event="oninput"></textarea>
+                }
+                @if (_tab == "traditions")
+                {
+                    <TraditionSlots Draft="draft" Design="design" Rules="_rules" Ref="_ref" OnChanged="Changed" ShowPerks="false" />
+                }
+                @if (_tab == "perks")
+                {
+                    <TraditionSlots Draft="draft" Design="design" Rules="_rules" Ref="_ref" OnChanged="Changed" ShowTrees="false" />
+                }
+                @if (_tab == "main")
+                {
+                    <label for="plan-name">Name</label>
+                    <input id="plan-name" @bind="draft.Name" @bind:event="oninput" />
 
-            <label for="version-note">What changed (saved with the version)</label>
-            <input id="version-note" @bind="draft.VersionNote" @bind:event="oninput" placeholder="Optional" />
+                    @if (draft.PlanId is { } id && _games is { Count: > 0 })
+                    {
+                        @if (draft.Kind == PlanKind.Template)
+                        {
+                            <label for="run-game">Start a run for a game</label>
+                            <div class="row">
+                                <select id="run-game" @bind="_runGameId">
+                                    <option value="0">Pick a game…</option>
+                                    @foreach (var game in _games)
+                                    {
+                                        <option value="@game.GameId">@game.EmpireName (@game.SaveFolder)</option>
+                                    }
+                                </select>
+                                <button type="button" class="btn" disabled="@(_runGameId == 0 || _busy)" @onclick="StartRunAsync">Start run</button>
+                            </div>
+                            <p class="hint">Copies the template's latest saved version. The game stops following any run it had.</p>
+                        }
+                        else
+                        {
+                            <label for="link-game">Game it follows</label>
+                            <select id="link-game" value="@(draft.GameId ?? 0)" @onchange="LinkAsync" disabled="@_busy">
+                                <option value="0">None</option>
+                                @foreach (var game in _games)
+                                {
+                                    <option value="@game.GameId">@game.EmpireName (@game.SaveFolder)</option>
+                                }
+                            </select>
+                            @if (draft.SourceName is { } source)
+                            {
+                                <p class="hint">Started from version @draft.SourceVersion of the template “@source”.</p>
+                            }
+                        }
+                    }
+
+                    <label for="plan-notes">Notes</label>
+                    <textarea id="plan-notes" rows="4" @bind="draft.Notes" @bind:event="oninput"></textarea>
+
+                    <label for="version-note">What changed (saved with the version)</label>
+                    <input id="version-note" @bind="draft.VersionNote" @bind:event="oninput" placeholder="Optional" />
+
+                    <section class="check-panel" aria-labelledby="check-h">
+                        <h3 id="check-h">Design check</h3>
+                        @if (_rules.Catalog.Ethics.Count == 0)
+                        {
+                            <p class="muted small">The game's reference data isn't loaded, so the design can't be checked.</p>
+                        }
+                        else if (issues.All(i => i.Level == DesignIssueLevel.Note))
+                        {
+                            <p class="ok small">Valid for the empire designer, as far as these rules go.</p>
+                        }
+                        <ul class="issues">
+                            @foreach (var issue in issues.OrderBy(i => i.Level))
+                            {
+                                <li class="issue @issue.Level.ToString().ToLowerInvariant()">
+                                    <span class="level">@issue.Level</span>
+                                    <span class="area">@issue.Area</span>
+                                    <span>@issue.Message</span>
+                                </li>
+                            }
+                        </ul>
+                    </section>
+
+                    @if (_versions.Count > 1)
+                    {
+                        <h3>Versions</h3>
+                        <ul class="versions">
+                            @foreach (var version in _versions)
+                            {
+                                <li>
+                                    <span>v@(version.Version)</span>
+                                    <span class="muted small">@version.CreatedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm")</span>
+                                    <span class="grow small">@version.Note</span>
+                                    <button type="button" class="btn small-btn" @onclick="() => OpenAsync(draft.PlanId!.Value, version.Version)">Open</button>
+                                </li>
+                            }
+                        </ul>
+                    }
+                }
+            </div>
 
             <div class="row actions">
                 <button type="button" class="btn primary" disabled="@(_busy || draft.Name.Trim().Length == 0)" @onclick="SaveAsync">Save</button>
@@ -242,21 +290,6 @@
                 }
             </div>
 
-            @if (_versions.Count > 1)
-            {
-                <h3>Versions</h3>
-                <ul class="versions">
-                    @foreach (var version in _versions)
-                    {
-                        <li>
-                            <span>v@(version.Version)</span>
-                            <span class="muted small">@version.CreatedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm")</span>
-                            <span class="grow small">@version.Note</span>
-                            <button type="button" class="btn small-btn" @onclick="() => OpenAsync(draft.PlanId!.Value, version.Version)">Open</button>
-                        </li>
-                    }
-                </ul>
-            }
         </section>
     }
     else
@@ -274,6 +307,12 @@
     private ReferenceLists _ref = ReferenceLists.Empty;
     private DesignRules _rules = new(DesignCatalog.Empty);
     private PlanDraft? _draft;
+
+    /// <summary>The editor's open tab; it stays put when another plan is opened.</summary>
+    private string _tab = "main";
+
+    private static readonly (string Key, string Label)[] Tabs =
+        [("main", "Main"), ("species", "Species"), ("empire", "Empire"), ("traditions", "Traditions"), ("perks", "Ascension Perks")];
     private bool _showArchived;
 
     /// <summary>Show archived plans too; sits on the first list heading.</summary>
@@ -305,7 +344,7 @@
         }
     }
 
-    /// <summary>A plan to open on arrival (library?plan=12), e.g. one the wizard just saved.</summary>
+    /// <summary>A plan to open on arrival (library?plan=12), e.g. one the Empire Designer just saved.</summary>
     [SupplyParameterFromQuery(Name = "plan")] public long? OpenPlan { get; set; }
 
     private void OnBoardChanged() => _ = InvokeAsync(StateHasChanged);

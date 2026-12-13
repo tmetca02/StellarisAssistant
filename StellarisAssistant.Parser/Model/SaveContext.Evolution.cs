@@ -1,4 +1,4 @@
-using StellarisAssistant.Parser.Clausewitz;
+﻿using StellarisAssistant.Parser.Clausewitz;
 
 namespace StellarisAssistant.Parser.Model;
 
@@ -49,6 +49,39 @@ public sealed partial class SaveContext
       FounderSpeciesId = founderId,
       FounderSpecies = founder is null ? string.Empty : RenderName(founder.Get("name")),
       FounderTraitKeys = founder?.Get("traits")?.Strs("trait") ?? [],
+    };
+  }
+
+  private const string ReservesSituation = "situation_nomad_economy";
+
+  /// <summary>A nomadic empire's Operational Reserves, or null for any other empire.</summary>
+  public OperationalReserves? GetOperationalReserves()
+  {
+    if (PlayerSituationNode(ReservesSituation) is not { } situation)
+    {
+      return null;
+    }
+
+    var stages = situation.Get("stage_durations")?.Blocks() ?? [];
+    var stage = (int)situation.Int("stage");
+    // The stage keys, in order, from the game files; their names come from the localisation.
+    string[] keys =
+    [
+      "situation_nomad_economy_stage_critical", "situation_nomad_economy_stage_1_struggle",
+      "situation_nomad_economy_stage_2_stable", "situation_nomad_economy_stage_3_thriving",
+    ];
+    string[] fallback = ["Critical", "Struggling", "Stable", "Thriving"];
+    var approach = situation.Str("approach");
+
+    return new OperationalReserves
+    {
+      Amount = situation.Float("progress"),
+      Capacity = stages.Count > 0 ? stages[^1].Float("end") : 0,
+      LastMonthChange = situation.Float("last_month_progress"),
+      Stage = stage,
+      StageName = stage >= 0 && stage < keys.Length ? First(keys[stage], keys[stage] + "_name") is var name && !name.StartsWith("Situation Nomad", StringComparison.Ordinal) ? name : fallback[stage] : $"stage {stage}",
+      StageStarts = stages.Select(s => s.Float("start")).ToList(),
+      Approach = approach.Length > 0 ? First(approach, approach + "_name") : string.Empty,
     };
   }
 

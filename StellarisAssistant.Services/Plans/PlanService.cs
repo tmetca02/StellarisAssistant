@@ -75,6 +75,7 @@ internal sealed class PlanService(IDatabaseFacade database, IReferenceService re
     command.AddParameter("p_authority", Blank(design.Authority)).DbType = DbType.String;
     command.AddParameter("p_civics", Keys(design.Civics));
     command.AddParameter("p_origin", Blank(design.Origin)).DbType = DbType.String;
+    command.AddParameter("p_is_nomadic", design.IsNomadic);
     command.AddParameter("p_strategy", strategyJson);
     command.AddParameter("p_note", note.Trim());
 
@@ -177,7 +178,8 @@ internal sealed class PlanService(IDatabaseFacade database, IReferenceService re
         List("ethics"),
         Text("authority"),
         List("civics"),
-        Text("origin")),
+        Text("origin"),
+        !r.IsNull("is_nomadic") && r.Get<bool>("is_nomadic")),
       r.IsNull("strategy") ? PlanStrategy.Empty : PlanJson.Deserialize(r.Get<string>("strategy")),
       Text("note") ?? string.Empty,
       r.Get<DateTimeOffset>("created_at"),

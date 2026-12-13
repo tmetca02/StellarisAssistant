@@ -1,10 +1,13 @@
 ﻿@using StellarisAssistant.Rules.Design
-@* The empire's origin. Sits in the founder species section, between species class and world preference:
-   some origins set the world preference (Void Dwellers: habitats), so it's picked before the preference. *@
+@* The empire's origin, and whether the empire is nomadic. Sits in the founder species section, between
+   species class and world preference: some origins set the world preference (Void Dwellers: habitats),
+   and a nomadic empire's species gets Arkship Preference, so both are picked before the preference. *@
 
 @{
     var origins = Rules.OriginOptions(Draft.ToDesign());
 }
+<label class="check"><input type="checkbox" checked="@Draft.IsNomadic" @onchange="SetNomadicAsync" /> Nomadic empire</label>
+<p class="hint">The empire designer's Nomads choice: the empire lives on arkships. It changes which origins and civics fit, and the species gets Arkship Preference.</p>
 <label for="origin">Origin</label>
 <select id="origin" value="@Draft.Origin" @onchange="SetAsync">
     <option value="">—</option>
@@ -32,6 +35,14 @@
 
     /// <summary>What the last origin picked set by itself (ethics, authority), said once under the picker.</summary>
     private string? _decided;
+
+    private async Task SetNomadicAsync(ChangeEventArgs e)
+    {
+        Draft.IsNomadic = e.Value is true;
+        DropOverriddenPreference(Draft, Rules);
+        _decided = Draft.IsNomadic ? "A nomadic species takes Arkship Preference, so the world preference is set for you." : null;
+        await OnChanged.InvokeAsync();
+    }
 
     private async Task SetAsync(ChangeEventArgs e)
     {
@@ -70,7 +81,7 @@
         return changes.Count == 0 ? null : $"{rules.Catalog.Name(origin)} {string.Join(" and ", changes)}.";
     }
 
-    /// <summary>Removes the founder's picked world preference when the origin sets one.</summary>
+    /// <summary>Removes the founder's picked world preference when the origin (or being nomadic) sets one.</summary>
     public static void DropOverriddenPreference(PlanDraft draft, DesignRules rules)
     {
         if (rules.ForcedPreference(draft.ToDesign(), secondary: false) is { } forced)

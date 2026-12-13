@@ -74,3 +74,21 @@ public class EvolutionBuilderTests
       EvolutionBuilder.Build(Evolution(), Traits, [], isGestalt: true).Pools.Single(p => p.Tag == "leader").Traits,
       t => t.Key == "trait_enduring");
 }
+
+public class TimelineTests
+{
+  private static readonly int[] Years = Enumerable.Range(2200, 47).ToArray(); // 2200…2246
+  private static readonly HashSet<int> Bookmarks = [2200, 2210, 2220, 2230, 2240];
+
+  [Fact]
+  public void The_live_board_lists_bookmark_years_and_every_year_since_the_last_bookmark() =>
+    Assert.Equal(
+      [2200, 2210, 2220, 2230, 2240, 2241, 2242, 2243, 2244, 2245, 2246],
+      BoardBuilder.TimelineYears(Years, Bookmarks, 2246, isHistorical: false).Order());
+
+  [Fact]
+  public void A_picked_year_lists_five_years_on_either_side_instead() =>
+    Assert.Equal(
+      [2200, 2210, 2220, 2225, 2226, 2227, 2228, 2229, 2230, 2231, 2232, 2233, 2234, 2235, 2240, 2246],
+      BoardBuilder.TimelineYears(Years, Bookmarks, 2230, isHistorical: true).Order());
+}
