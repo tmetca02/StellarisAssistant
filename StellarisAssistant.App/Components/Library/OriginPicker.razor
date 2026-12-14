@@ -10,10 +10,10 @@
 <p class="hint">The empire designer's Nomads choice: the empire lives on arkships. It changes which origins and civics fit, and the species gets Arkship Preference.</p>
 <label for="origin">Origin</label>
 <select id="origin" value="@Draft.Origin" @onchange="SetAsync">
-    <option value="">—</option>
+    <option value="" selected="@(Draft.Origin.Length == 0)">—</option>
     @foreach (var item in origins.Where(o => !o.IsBlocked || o.Key == Draft.Origin))
     {
-        <option value="@item.Key">@item.Name@(item.IsBlocked ? $" — {string.Join("; ", item.Reasons)}" : "")</option>
+        <option @key="item.Key" value="@item.Key" selected="@(item.Key == Draft.Origin)">@item.Name@(item.IsBlocked ? $" — {string.Join("; ", item.Reasons)}" : "")</option>
     }
 </select>
 @if (Draft.Origin.Length > 0)

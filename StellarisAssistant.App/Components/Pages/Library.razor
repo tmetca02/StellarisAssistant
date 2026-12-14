@@ -156,10 +156,10 @@
                     <div>
                             <label for="authority">Authority</label>
                             <select id="authority" @bind="draft.Authority">
-                                <option value="">—</option>
+                                <option value="" selected="@(draft.Authority.Length == 0)">—</option>
                                 @foreach (var item in authorities.Where(o => !o.IsBlocked || o.Key == draft.Authority))
                                 {
-                                    <option value="@item.Key">@Option(item)</option>
+                                    <option @key="item.Key" value="@item.Key" selected="@(item.Key == draft.Authority)">@Option(item)</option>
                                 }
                             </select>
                             @if (draft.Authority.Length > 0)

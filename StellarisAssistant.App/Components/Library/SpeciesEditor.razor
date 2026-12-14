@@ -37,14 +37,14 @@ else if (Rules.HasPreference(Species.ToDesign()))
 {
     <label for="@($"{Id}-preference")">World preference</label>
     <select id="@($"{Id}-preference")" value="@preference" @onchange="SetPreferenceAsync">
-        <option value="">Choose one…</option>
+        <option value="" selected="@(preference.Length == 0)">Choose one…</option>
         @if (preference.Length > 0 && preferences.All(p => p.Key != preference))
         {
-            <option value="@preference">@Rules.Catalog.Name(preference) — set only by an origin or event</option>
+            <option @key="preference" value="@preference" selected>@Rules.Catalog.Name(preference) — set only by an origin or event</option>
         }
         @foreach (var option in preferences)
         {
-            <option value="@option.Key">@option.Name</option>
+            <option @key="option.Key" value="@option.Key" selected="@(option.Key == preference)">@option.Name</option>
         }
     </select>
     @if (preference.Length > 0)

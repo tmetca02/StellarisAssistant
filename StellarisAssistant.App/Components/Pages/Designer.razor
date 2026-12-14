@@ -96,10 +96,10 @@
                 var authorities = _rules.AuthorityOptions(design);
                 <label for="authority">Authority</label>
                 <select id="authority" @bind="_draft.Authority">
-                    <option value="">—</option>
+                    <option value="" selected="@(_draft.Authority.Length == 0)">—</option>
                     @foreach (var item in authorities.Where(o => !o.IsBlocked || o.Key == _draft.Authority))
                     {
-                        <option value="@item.Key">@item.Name</option>
+                        <option @key="item.Key" value="@item.Key" selected="@(item.Key == _draft.Authority)">@item.Name</option>
                     }
                 </select>
                 @if (_draft.Authority.Length > 0)

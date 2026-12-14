@@ -19,10 +19,10 @@
         <div class="row">
             <span class="order">@(index + 1).</span>
             <select class="grow" aria-label="@($"Tradition tree {index + 1}")" value="@tree.Tree" @onchange="e => SetTreeAsync(tree, e.Value?.ToString())">
-                <option value="">Choose a tree…</option>
+                <option value="" selected="@(tree.Tree.Length == 0)">Choose a tree…</option>
                 @foreach (var item in Rules.TreeOptions(Design, treeKeys, perkKeys, index))
                 {
-                    <option value="@item.Key">@Ref.Label(item.Key)@(item.IsBlocked ? $" — doesn't fit: {string.Join("; ", item.Reasons)}" : "")</option>
+                    <option @key="item.Key" value="@item.Key" selected="@(item.Key == tree.Tree)">@Ref.Label(item.Key)@(item.IsBlocked ? $" — doesn't fit: {string.Join("; ", item.Reasons)}" : "")</option>
                 }
             </select>
             <button type="button" class="icon-btn" aria-label="@($"Move tree {index + 1} up")" disabled="@(index == 0)" @onclick="() => MoveAsync(Draft.Trees, index, -1)">↑</button>
@@ -52,10 +52,10 @@
         <div class="row perk">
             <span class="order">@(index + 1).</span>
             <select class="grow" aria-label="@($"Ascension perk {index + 1}")" value="@perk.Perk" @onchange="e => SetPerkAsync(perk, e.Value?.ToString())">
-                <option value="">Choose a perk…</option>
+                <option value="" selected="@(perk.Perk.Length == 0)">Choose a perk…</option>
                 @foreach (var item in Rules.PerkOptions(Design, treeKeys, perkKeys, index))
                 {
-                    <option value="@item.Key">@Ref.Label(item.Key)@(item.IsBlocked ? $" — doesn't fit here: {string.Join("; ", item.Reasons)}" : "")</option>
+                    <option @key="item.Key" value="@item.Key" selected="@(item.Key == perk.Perk)">@Ref.Label(item.Key)@(item.IsBlocked ? $" — doesn't fit here: {string.Join("; ", item.Reasons)}" : "")</option>
                 }
             </select>
             <input class="note-input" aria-label="@($"Note for perk {index + 1}")" placeholder="Note (optional)" @bind="perk.Note" @bind:event="oninput" />
